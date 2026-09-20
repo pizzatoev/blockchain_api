@@ -1344,6 +1344,26 @@
   white-space: nowrap;
 }
 
+.consola-inventario-origen,
+.consola-inventario-correlacion {
+  display: block;
+  max-width: 13rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.consola-inventario-origen {
+  color: var(--nex-dash-ink);
+  font-size: 0.75rem;
+}
+
+.consola-inventario-correlacion {
+  color: var(--nex-dash-muted);
+  font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.68rem;
+}
+
 .consola-inventario-fecha {
   color: var(--nex-dash-muted);
   white-space: nowrap;

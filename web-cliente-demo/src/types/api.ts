@@ -14,6 +14,14 @@ export interface ClienteApi {
   notasLedger?: string
   /** Metadatos de auditoría / trazabilidad (solo lectura en UI). */
   informacionAuditoria?: string | null
+  /** Sistema que originó el registro genérico (por ejemplo, AgroFusion). */
+  sistemaOrigen?: string
+  /** Proceso de negocio que agrupa eventos relacionados. */
+  proceso?: string
+  /** Identificador estable para correlacionar registros del mismo proceso. */
+  correlacionId?: string
+  /** Evento de negocio representado por este registro. */
+  evento?: string
 }
 
 export interface RegistroHistorialClienteApi {

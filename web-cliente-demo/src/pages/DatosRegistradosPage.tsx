@@ -3,10 +3,12 @@ import { Link, useLocation } from 'react-router-dom'
 import { IconHistory, IconRefresh } from '@tabler/icons-react'
 import { useAppStore } from '../context/AppStoreContext'
 import { clienteLedgerEstadoResumen } from '../lib/clienteLedgerEstado'
+import { filtrarDatos, opcionesFiltroDato, type FiltrosDato } from '../lib/datoFiltros'
 import { formatShortDate } from '../lib/format'
 import type { ClienteApi } from '../types/api'
 
 const PAGE_SIZE = 25
+const FILTROS_VACIOS: FiltrosDato = { busqueda: '', sistemaOrigen: '', proceso: '', evento: '' }
 
 function formatRelativeTime(date: Date | null): string {
   if (!date) return 'sin registrar'
@@ -58,7 +60,10 @@ export default function DatosRegistradosPage() {
   } = useAppStore()
 
   const [busqueda, setBusqueda] = useState('')
-  const [busquedaAplicada, setBusquedaAplicada] = useState('')
+  const [sistemaOrigen, setSistemaOrigen] = useState('')
+  const [proceso, setProceso] = useState('')
+  const [evento, setEvento] = useState('')
+  const [filtrosAplicados, setFiltrosAplicados] = useState<FiltrosDato>(FILTROS_VACIOS)
   const [ultimaActualizacion, setUltimaActualizacion] = useState<Date | null>(null)
   const [pagina, setPagina] = useState(1)
 
@@ -76,17 +81,11 @@ export default function DatosRegistradosPage() {
     [datosLedger],
   )
 
-  const filasFiltradas = useMemo(() => {
-    const q = busquedaAplicada.trim().toLowerCase()
-    if (!q) return datosLedger
-    return datosLedger.filter((r) => {
-      const haystack = [r.clienteId, r.nombre, r.numeroDocumento, r.notas]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-      return haystack.includes(q)
-    })
-  }, [datosLedger, busquedaAplicada])
+  const sistemasOrigen = useMemo(() => opcionesFiltroDato(datosLedger, 'sistemaOrigen'), [datosLedger])
+  const procesos = useMemo(() => opcionesFiltroDato(datosLedger, 'proceso'), [datosLedger])
+  const eventos = useMemo(() => opcionesFiltroDato(datosLedger, 'evento'), [datosLedger])
+
+  const filasFiltradas = useMemo(() => filtrarDatos(datosLedger, filtrosAplicados), [datosLedger, filtrosAplicados])
 
   const totalPaginas = Math.max(1, Math.ceil(filasFiltradas.length / PAGE_SIZE))
   const paginaActual = Math.min(pagina, totalPaginas)
@@ -98,7 +97,7 @@ export default function DatosRegistradosPage() {
 
   useEffect(() => {
     setPagina(1)
-  }, [busquedaAplicada])
+  }, [filtrosAplicados])
 
   useEffect(() => {
     if (!focusId || datosLedgerLoading) return
@@ -107,12 +106,15 @@ export default function DatosRegistradosPage() {
   }, [focusId, datosLedgerLoading, datosLedger.length])
 
   function aplicarFiltros() {
-    setBusquedaAplicada(busqueda)
+    setFiltrosAplicados({ busqueda, sistemaOrigen, proceso, evento })
   }
 
   function limpiarFiltros() {
     setBusqueda('')
-    setBusquedaAplicada('')
+    setSistemaOrigen('')
+    setProceso('')
+    setEvento('')
+    setFiltrosAplicados(FILTROS_VACIOS)
   }
 
   return (
@@ -187,6 +189,33 @@ export default function DatosRegistradosPage() {
               }}
             />
           </label>
+          <label className="consola-field consola-inventario-filter-field">
+            <span className="consola-field-label">Sistema de origen</span>
+            <select className="consola-input" value={sistemaOrigen} onChange={(e) => setSistemaOrigen(e.target.value)}>
+              <option value="">Todos</option>
+              {sistemasOrigen.map((opcion) => (
+                <option key={opcion} value={opcion}>{opcion}</option>
+              ))}
+            </select>
+          </label>
+          <label className="consola-field consola-inventario-filter-field">
+            <span className="consola-field-label">Proceso</span>
+            <select className="consola-input" value={proceso} onChange={(e) => setProceso(e.target.value)}>
+              <option value="">Todos</option>
+              {procesos.map((opcion) => (
+                <option key={opcion} value={opcion}>{opcion}</option>
+              ))}
+            </select>
+          </label>
+          <label className="consola-field consola-inventario-filter-field">
+            <span className="consola-field-label">Evento</span>
+            <select className="consola-input" value={evento} onChange={(e) => setEvento(e.target.value)}>
+              <option value="">Todos</option>
+              {eventos.map((opcion) => (
+                <option key={opcion} value={opcion}>{opcion}</option>
+              ))}
+            </select>
+          </label>
           <div className="consola-inventario-filter-actions">
             <button type="button" className="consola-btn consola-btn--primary" onClick={aplicarFiltros}>
               Buscar
@@ -219,7 +248,7 @@ export default function DatosRegistradosPage() {
           ) : datosLedger.length === 0 && !datosLedgerError ? (
             <p className="consola-empty">No hay registros disponibles en la red.</p>
           ) : filasFiltradas.length === 0 ? (
-            <p className="consola-empty">No se encontraron registros con esa búsqueda.</p>
+            <p className="consola-empty">No se encontraron registros con esos filtros.</p>
           ) : (
             <>
               <div className="consola-table-wrap consola-inventario-table-scroll consola-inventario-table-desktop">
@@ -229,6 +258,7 @@ export default function DatosRegistradosPage() {
                       <th>ID del dato</th>
                       <th>Nombre / resumen</th>
                       <th>Tipo</th>
+                      <th>Origen / correlación</th>
                       <th>Estado</th>
                       <th>Última actualización</th>
                       <th>Acción</th>
@@ -250,6 +280,12 @@ export default function DatosRegistradosPage() {
                             {r.nombre || '—'}
                           </td>
                           <td>{r.tipoDocumento || '—'}</td>
+                          <td>
+                            <span className="consola-inventario-origen">{r.sistemaOrigen || 'Sin identificar'}</span>
+                            <span className="consola-inventario-correlacion" title={r.correlacionId || undefined}>
+                              {r.correlacionId || '—'}
+                            </span>
+                          </td>
                           <td>
                             <span className={estado.cls}>{estado.label}</span>
                           </td>
@@ -290,6 +326,14 @@ export default function DatosRegistradosPage() {
                         <div>
                           <dt>Tipo</dt>
                           <dd>{r.tipoDocumento || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt>Origen</dt>
+                          <dd>{r.sistemaOrigen || 'Sin identificar'}</dd>
+                        </div>
+                        <div>
+                          <dt>Correlación</dt>
+                          <dd>{r.correlacionId || '—'}</dd>
                         </div>
                         <div>
                           <dt>Última actualización</dt>
