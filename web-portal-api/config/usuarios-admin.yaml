@@ -18,6 +18,21 @@ tenants:
       lectura: salud-lect-2026
 
 usuarios:
+  - usuario: admin_agrofusion
+    contrasena_hash: $2a$10$04RuTLIryaPJxFVIv9fGme8t9WcKxM/j5knRMZ0o52j5k9YjbuS/W
+    nombre_completo: Administrador AgroFusion
+    rol: admin
+    tenant: agricultura
+  - usuario: integrador_agrofusion
+    contrasena_hash: $2a$10$ejRB2BhoV8gmnip0CTrlNuWLMVFTI642mPTs9LdVu/0DWtytBy99.
+    nombre_completo: Integrador AgroFusion
+    rol: integrador
+    tenant: agricultura
+  - usuario: auditor_agrofusion
+    contrasena_hash: $2a$10$ic95KDveGR8omPB0te0Ov.YSqi8mQcf3z6fYJ8YwAtDlmZsvZsHxi
+    nombre_completo: Auditor AgroFusion
+    rol: lectura
+    tenant: agricultura
   - usuario: olga
     contrasena_hash: $2a$10$YMAwVjbhD8oVerg3YD6OTuxVfF1lEaDfdS9JjXLgWbkOWKpvU/0de
     nombre_completo: Olga Roque
