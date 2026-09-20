@@ -86,6 +86,7 @@ tenants:
       altas_automaticas:
         - lote_creado
         - actividad_campo_completada
+        - cosecha_registrada
 ```
 
 > Las **API keys deben ser únicas en todo el archivo**. Si una key se repite, el middleware no arranca.

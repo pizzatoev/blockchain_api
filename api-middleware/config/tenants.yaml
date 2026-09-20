@@ -24,6 +24,7 @@ tenants:
                 - lote_actualizado
                 - siembra_registrada
                 - actividad_campo_completada
+                - cosecha_registrada
         notificaciones:
             activado: true
             eventos:
