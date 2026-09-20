@@ -64,36 +64,146 @@ func actorDesdeContexto(c *gin.Context) (usuario, nombre string) {
 	return usuario, nombre
 }
 
+// operacionIDDesdeRequest prioriza la cabecera de negocio X-Operacion-Id.
+func operacionIDDesdeRequest(c *gin.Context) string {
+	if v := strings.TrimSpace(c.GetHeader("X-Operacion-Id")); v != "" {
+		return v
+	}
+	return strings.TrimSpace(middleware.OperacionIDDesdeContexto(c))
+}
+
+// actorRolDesdeContexto lee metadata de auditoría (no autoridad).
+func actorRolDesdeContexto(c *gin.Context) string {
+	if r := strings.TrimSpace(c.GetHeader("X-Actor-Rol")); r != "" {
+		return r
+	}
+	return strings.TrimSpace(c.GetHeader("X-Actor-Role"))
+}
+
 // crearSolicitudPendiente registra una propuesta de cambio y avisa al admin.
-func crearSolicitudPendiente(c *gin.Context, op aprobaciones.Operacion, datoID, tipoDato string, payload json.RawMessage, txOrigen string) aprobaciones.Solicitud {
+// Devuelve alreadyExists / conflict según idempotencia por X-Operacion-Id.
+func crearSolicitudPendiente(c *gin.Context, op aprobaciones.Operacion, datoID, tipoDato string, payload json.RawMessage, txOrigen string) (aprobaciones.Solicitud, bool, error) {
 	usuario, nombre := actorDesdeContexto(c)
-	sol := aprobaciones.Default.Crear(aprobaciones.Solicitud{
+	opID := operacionIDDesdeRequest(c)
+	hash := aprobaciones.HashRequest(datoID, tipoDato, payload)
+	sol, already, err := aprobaciones.Default.CrearConIdempotencia(aprobaciones.Solicitud{
 		Tenant:            middleware.TenantFromContext(c),
 		Operacion:         op,
 		DatoID:            datoID,
 		TipoDato:          tipoDato,
 		Payload:           payload,
+		OperacionID:       opID,
 		TxIDOrigen:        txOrigen,
 		Solicitante:       usuario,
 		SolicitanteNombre: nombre,
+		SolicitanteRol:    actorRolDesdeContexto(c),
+		RequestHash:       hash,
 	})
+	if err != nil || already {
+		return sol, already, err
+	}
 	publicarNotificacion(c,
 		notificador.EventoSolicitudCreada,
 		datoID,
 		"",
 		fmt.Sprintf("Solicitud %s (op=%s) sobre %q pendiente de aprobación, creada por %q", sol.ID, op, datoID, usuario),
 	)
-	return sol
+	return sol, false, nil
 }
 
-// responderSolicitudPendiente devuelve 202 indicando que el cambio quedó en cola.
+// responderSolicitudIntegrador responde según el estado real de la solicitud.
+// Replay idempotente: si ya fue aprobada/rechazada, no hardcodea "pendiente".
 func responderSolicitudPendiente(c *gin.Context, sol aprobaciones.Solicitud, accion string) {
-	c.JSON(http.StatusAccepted, gin.H{
+	base := gin.H{
 		"ok":          true,
-		"estado":      "pendiente",
 		"solicitudId": sol.ID,
+		"operacionId": sol.OperacionID,
+		"datoId":      sol.DatoID,
 		"operacion":   sol.Operacion,
-		"mensaje":     accion + " recibida. Queda PENDIENTE de aprobación por un administrador del tenant.",
+	}
+	switch sol.Estado {
+	case aprobaciones.Aprobada:
+		base["estado"] = string(aprobaciones.Aprobada)
+		base["txId"] = sol.TxIDResultado
+		base["mensaje"] = accion + " ya estaba aprobada."
+		c.JSON(http.StatusOK, base)
+	case aprobaciones.Rechazada:
+		base["estado"] = string(aprobaciones.Rechazada)
+		base["motivo"] = sol.Motivo
+		base["mensaje"] = accion + " ya estaba rechazada."
+		c.JSON(http.StatusOK, base)
+	case aprobaciones.Fallida:
+		base["estado"] = string(aprobaciones.Fallida)
+		base["motivo"] = sol.Motivo
+		base["mensaje"] = accion + " falló al procesarse."
+		c.JSON(http.StatusOK, base)
+	default:
+		// pendiente / procesando
+		base["estado"] = string(sol.Estado)
+		if sol.Estado == "" {
+			base["estado"] = string(aprobaciones.Pendiente)
+		}
+		base["mensaje"] = accion + " recibida. Queda PENDIENTE de aprobación por un administrador del tenant."
+		c.JSON(http.StatusAccepted, base)
+	}
+}
+
+var ejecutarOperacionSolicitudAutomatica = ejecutarOperacionSolicitud
+
+// resolverAltaAutomatica conserva la solicitud persistente y su idempotencia,
+// pero la confirma sin intervención humana cuando la política del tenant lo permite.
+func resolverAltaAutomatica(c *gin.Context, sol aprobaciones.Solicitud) {
+	tenantID := middleware.TenantFromContext(c)
+	const aprobador = "politica:alta_automatica"
+
+	if sol.Estado != aprobaciones.Pendiente {
+		responderSolicitudPendiente(c, sol, "Alta automática")
+		return
+	}
+
+	adquirida, err := aprobaciones.Default.AdquirirParaProcesar(tenantID, sol.ID, aprobador)
+	if err != nil {
+		if actual, ok := aprobaciones.Default.Obtener(tenantID, sol.ID); ok {
+			responderSolicitudPendiente(c, actual, "Alta automática")
+			return
+		}
+		c.JSON(http.StatusInternalServerError, models.RespuestaError{Ok: false, Codigo: "ERROR_SOLICITUD", Mensaje: "No se pudo adquirir la solicitud automática"})
+		return
+	}
+
+	res, _, err := ejecutarOperacionSolicitudAutomatica(tenantID, adquirida)
+	if err != nil {
+		_ = aprobaciones.Default.LiberarProceso(tenantID, sol.ID)
+		renderErrorOperacion(c, err)
+		return
+	}
+
+	actualizada, err := aprobaciones.Default.Resolver(tenantID, sol.ID, aprobaciones.Aprobada, aprobador, "", res.TxID)
+	if err != nil {
+		c.JSON(http.StatusConflict, models.RespuestaError{Ok: false, Codigo: "SOLICITUD_RESUELTA", Mensaje: err.Error()})
+		return
+	}
+
+	fecha := time.Now().UTC().Format(time.RFC3339)
+	if actualizada.ResueltaEn != nil {
+		fecha = actualizada.ResueltaEn.UTC().Format(time.RFC3339)
+	}
+	meta := map[string]any{
+		"evento": notificador.EventoSolicitudAprobada, "solicitudId": actualizada.ID,
+		"operacionId": actualizada.OperacionID, "datoId": actualizada.DatoID,
+		"estado": "aprobada", "txId": res.TxID, "fecha": fecha,
+		"operacion": string(actualizada.Operacion), "modoAprobacion": "automatica",
+	}
+	publicarNotificacionConMetadata(c, notificador.EventoSolicitudAprobada, actualizada.DatoID, res.TxID,
+		fmt.Sprintf("Solicitud %s aprobada automáticamente por política del tenant", actualizada.ID), meta)
+	publicarNotificacion(c, notificador.EventoDatoCreado, actualizada.DatoID, res.TxID,
+		fmt.Sprintf("Dato %q (tipo=%s) registrado por política automática", actualizada.DatoID, actualizada.TipoDato))
+
+	c.JSON(http.StatusCreated, gin.H{
+		"ok": true, "estado": "aprobada", "modoAprobacion": "automatica",
+		"solicitudId": actualizada.ID, "operacionId": actualizada.OperacionID,
+		"datoId": actualizada.DatoID, "txId": res.TxID,
+		"mensaje": "Dato aprobado automáticamente y confirmado en la Blockchain",
 	})
 }
 
@@ -175,7 +285,9 @@ func inyectarMetaRestauracion(payload json.RawMessage, desdeTxID string) (json.R
 	return json.Marshal(m)
 }
 
-// CrearDato registra un nuevo activo genérico (CreateDato) en el canal del tenant.
+// CrearDato registra un nuevo activo genérico.
+// Admin: escribe CreateDato en cadena (201).
+// Integrador: crea solicitud pendiente (202); no escribe en Fabric hasta aprobación.
 func CrearDato(c *gin.Context) {
 	var in entradaDato
 	if err := c.ShouldBindJSON(&in); err != nil {
@@ -188,6 +300,28 @@ func CrearDato(c *gin.Context) {
 	}
 	datoID := strings.TrimSpace(in.DatoID)
 	tipo := strings.TrimSpace(in.Tipo)
+
+	if esIntegrador(c) {
+		sol, already, err := crearSolicitudPendiente(c, aprobaciones.OpCrear, datoID, tipo, in.Payload, "")
+		if err != nil {
+			if errors.Is(err, aprobaciones.ErrConflictoOperacion) {
+				c.JSON(http.StatusConflict, models.RespuestaError{
+					Ok: false, Codigo: "CONFLICTO_OPERACION",
+					Mensaje: "X-Operacion-Id ya fue usado con un payload distinto",
+				})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, models.RespuestaError{Ok: false, Codigo: "ERROR_SOLICITUD", Mensaje: "No se pudo registrar la solicitud pendiente"})
+			return
+		}
+		_ = already
+		if operacionIDDesdeRequest(c) != "" && middleware.PermiteAltaAutomatica(c, tipo) {
+			resolverAltaAutomatica(c, sol)
+			return
+		}
+		responderSolicitudPendiente(c, sol, "Alta")
+		return
+	}
 
 	tenantID := middleware.TenantFromContext(c)
 	res, err := ejecutarCrearDato(tenantID, datoID, tipo, in.Payload)
@@ -283,7 +417,15 @@ func ActualizarDato(c *gin.Context) {
 			return
 		}
 		if !esAppendOnly(actual, nuevo) {
-			sol := crearSolicitudPendiente(c, aprobaciones.OpActualizar, id, tipo, in.Payload, "")
+			sol, _, errSol := crearSolicitudPendiente(c, aprobaciones.OpActualizar, id, tipo, in.Payload, "")
+			if errSol != nil {
+				if errors.Is(errSol, aprobaciones.ErrConflictoOperacion) {
+					c.JSON(http.StatusConflict, models.RespuestaError{Ok: false, Codigo: "CONFLICTO_OPERACION", Mensaje: "X-Operacion-Id ya fue usado con un payload distinto"})
+					return
+				}
+				c.JSON(http.StatusInternalServerError, models.RespuestaError{Ok: false, Codigo: "ERROR_SOLICITUD", Mensaje: "No se pudo registrar la solicitud pendiente"})
+				return
+			}
 			responderSolicitudPendiente(c, sol, "Edición")
 			return
 		}
@@ -320,7 +462,15 @@ func EliminarDato(c *gin.Context) {
 	}
 
 	if esIntegrador(c) {
-		sol := crearSolicitudPendiente(c, aprobaciones.OpEliminar, id, "", nil, "")
+		sol, _, errSol := crearSolicitudPendiente(c, aprobaciones.OpEliminar, id, "", nil, "")
+		if errSol != nil {
+			if errors.Is(errSol, aprobaciones.ErrConflictoOperacion) {
+				c.JSON(http.StatusConflict, models.RespuestaError{Ok: false, Codigo: "CONFLICTO_OPERACION", Mensaje: "X-Operacion-Id ya fue usado con un payload distinto"})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, models.RespuestaError{Ok: false, Codigo: "ERROR_SOLICITUD", Mensaje: "No se pudo registrar la solicitud pendiente"})
+			return
+		}
 		responderSolicitudPendiente(c, sol, "Baja")
 		return
 	}
@@ -372,7 +522,15 @@ func RestaurarDato(c *gin.Context) {
 	}
 
 	if esIntegrador(c) {
-		sol := crearSolicitudPendiente(c, aprobaciones.OpRestaurar, id, "", nil, in.TxID)
+		sol, _, errSol := crearSolicitudPendiente(c, aprobaciones.OpRestaurar, id, "", nil, in.TxID)
+		if errSol != nil {
+			if errors.Is(errSol, aprobaciones.ErrConflictoOperacion) {
+				c.JSON(http.StatusConflict, models.RespuestaError{Ok: false, Codigo: "CONFLICTO_OPERACION", Mensaje: "X-Operacion-Id ya fue usado con un payload distinto"})
+				return
+			}
+			c.JSON(http.StatusInternalServerError, models.RespuestaError{Ok: false, Codigo: "ERROR_SOLICITUD", Mensaje: "No se pudo registrar la solicitud pendiente"})
+			return
+		}
 		responderSolicitudPendiente(c, sol, "Restauración")
 		return
 	}

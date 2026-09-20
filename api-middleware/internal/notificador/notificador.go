@@ -38,8 +38,10 @@ const (
 	EventoDatoRestaurado = "dato.restaurado"
 	// Flujo de aprobación: un integrador propone un cambio (pendiente) o un
 	// admin lo resuelve.
-	EventoSolicitudCreada   = "solicitud.creada"
-	EventoSolicitudResuelta = "solicitud.resuelta"
+	EventoSolicitudCreada    = "solicitud.creada"
+	EventoSolicitudResuelta  = "solicitud.resuelta"
+	EventoSolicitudAprobada  = "solicitud.aprobada"
+	EventoSolicitudRechazada = "solicitud.rechazada"
 )
 
 // EventoNotificacion representa un cambio detectado que debe avisarse a los

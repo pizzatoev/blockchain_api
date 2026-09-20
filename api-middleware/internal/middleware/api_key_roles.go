@@ -22,6 +22,10 @@ const (
 	// ContextAPITenant guarda el tenant resuelto a partir de la API key (multi-tenant).
 	ContextAPITenant = "api_tenant"
 
+	// ContextAPIAltasAutomaticas guarda la lista blanca de tipos que el tenant
+	// permite confirmar automáticamente al crear un dato.
+	ContextAPIAltasAutomaticas = "api_altas_automaticas"
+
 	RoleAdmin        = tenants.RoleAdmin
 	RoleIntegrador   = tenants.RoleIntegrador
 	RoleSoloLectura  = tenants.RoleSoloLectura
@@ -58,8 +62,33 @@ func XAPIKeyAuth() gin.HandlerFunc {
 
 		c.Set(ContextAPIRole, role)
 		c.Set(ContextAPITenant, tenantID)
+		if reg := fabric.Registry(); reg != nil {
+			if tenant := reg.Get(tenantID); tenant != nil && tenant.Aprobaciones != nil {
+				c.Set(ContextAPIAltasAutomaticas, append([]string(nil), tenant.Aprobaciones.AltasAutomaticas...))
+			}
+		}
 		c.Next()
 	}
+}
+
+// PermiteAltaAutomatica indica si el tipo está en la lista blanca del tenant
+// resuelta durante la autenticación. La ausencia de política siempre deniega.
+func PermiteAltaAutomatica(c *gin.Context, tipo string) bool {
+	valor, ok := c.Get(ContextAPIAltasAutomaticas)
+	if !ok {
+		return false
+	}
+	tipos, ok := valor.([]string)
+	if !ok {
+		return false
+	}
+	buscado := strings.ToLower(strings.TrimSpace(tipo))
+	for _, permitido := range tipos {
+		if strings.ToLower(strings.TrimSpace(permitido)) == buscado {
+			return true
+		}
+	}
+	return false
 }
 
 // RequireTenants impide que la petición continúe si el tenant en contexto no

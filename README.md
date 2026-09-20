@@ -25,8 +25,10 @@ inventarios, etc.). No hay modelos rígidos por dominio.
 ## Roles y flujo de aprobación
 
 - `admin`: todo + aprueba/rechaza solicitudes. Escribe directo en la cadena.
-- `integrador`: **propone** cambios (crear/editar/eliminar/restaurar); quedan **pendientes**
-  hasta que un admin los aprueba (recién entonces se confirman en la cadena).
+- `integrador`: propone cambios; quedan pendientes hasta que un admin los aprueba.
+  Un tenant puede declarar una lista exacta `aprobaciones.altas_automaticas` para
+  confirmar únicamente altas append-only con `X-Operacion-Id`. Ediciones,
+  eliminaciones, restauraciones y tipos no listados siempre requieren aprobación.
 - `solo_lectura`: solo `GET`.
 
 ## Requisitos previos
@@ -71,7 +73,7 @@ cd web-cliente-demo && npm install && npm run dev                               
 
 Usuarios de demo de la consola (ver `web-portal-api/config/usuarios-admin.yaml`):
 
-- Agricultura: `olga`/`olga-agri-2026` (admin), `tomas`/`tomas-agri-2026` (integrador), `rosa`/`rosa-agri-2026` (lectura)
+- Agricultura: `iolga`/`olga-agri-2026` (admin), `tomas`/`tomas-agri-2026` (integrador), `rosa`/`rosa-agri-2026` (lectura)
 - Salud: `sara`/`sara-salud-2026` (admin), `hugo`/`hugo-salud-2026` (integrador), `elsa`/`elsa-salud-2026` (lectura)
 
 ## Verificación rápida (sin UI)

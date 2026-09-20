@@ -104,6 +104,10 @@ func AuditOperaciones() gin.HandlerFunc {
 }
 
 func nuevoOperacionID(c *gin.Context) string {
+	// Idempotencia de negocio: el cliente puede enviar X-Operacion-Id estable.
+	if op := strings.TrimSpace(c.GetHeader("X-Operacion-Id")); op != "" && len(op) <= 128 && correlationSegura(op) {
+		return op
+	}
 	if corr := strings.TrimSpace(c.GetHeader(headerCorrelation)); corr != "" && len(corr) <= 128 && correlationSegura(corr) {
 		return corr
 	}

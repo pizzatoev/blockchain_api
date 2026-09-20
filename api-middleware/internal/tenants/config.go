@@ -34,19 +34,45 @@ const (
 
 // Tenant describe una empresa cliente con su identidad Fabric y sus keys.
 type Tenant struct {
-	ID              string                 `yaml:"-"`
-	Nombre          string                 `yaml:"nombre"`
-	Descripcion     string                 `yaml:"descripcion"`
-	MSPID           string                 `yaml:"msp_id"`
-	CertPath        string                 `yaml:"cert_path"`
-	KeyPathDir      string                 `yaml:"key_path_dir"`
-	TLSCertPath     string                 `yaml:"tls_cert_path"`
-	PeerEndpoint    string                 `yaml:"peer_endpoint"`
-	PeerHostAlias   string                 `yaml:"peer_host_alias"`
-	Canal           string                 `yaml:"canal"`
-	Chaincode       string                 `yaml:"chaincode"`
-	APIKeys         map[string]string      `yaml:"api_keys"`
-	Notificaciones  *NotificacionesTenant  `yaml:"notificaciones,omitempty"`
+	ID             string                `yaml:"-"`
+	Nombre         string                `yaml:"nombre"`
+	Descripcion    string                `yaml:"descripcion"`
+	MSPID          string                `yaml:"msp_id"`
+	CertPath       string                `yaml:"cert_path"`
+	KeyPathDir     string                `yaml:"key_path_dir"`
+	TLSCertPath    string                `yaml:"tls_cert_path"`
+	PeerEndpoint   string                `yaml:"peer_endpoint"`
+	PeerHostAlias  string                `yaml:"peer_host_alias"`
+	Canal          string                `yaml:"canal"`
+	Chaincode      string                `yaml:"chaincode"`
+	APIKeys        map[string]string     `yaml:"api_keys"`
+	Aprobaciones   *PoliticaAprobaciones `yaml:"aprobaciones,omitempty"`
+	Notificaciones *NotificacionesTenant `yaml:"notificaciones,omitempty"`
+}
+
+// PoliticaAprobaciones permite automatizar únicamente altas append-only de
+// tipos expresamente autorizados. Ediciones, bajas y restauraciones siempre
+// conservan el flujo de aprobación humana.
+type PoliticaAprobaciones struct {
+	AltasAutomaticas []string `yaml:"altas_automaticas,omitempty"`
+}
+
+// PermiteAltaAutomatica aplica una coincidencia exacta y sin distinguir
+// mayúsculas. Una política ausente o vacía deniega por defecto.
+func (t *Tenant) PermiteAltaAutomatica(tipo string) bool {
+	if t == nil || t.Aprobaciones == nil {
+		return false
+	}
+	buscado := strings.ToLower(strings.TrimSpace(tipo))
+	if buscado == "" {
+		return false
+	}
+	for _, permitido := range t.Aprobaciones.AltasAutomaticas {
+		if strings.ToLower(strings.TrimSpace(permitido)) == buscado {
+			return true
+		}
+	}
+	return false
 }
 
 // NotificacionesTenant define a quién avisar y bajo qué condiciones cuando
@@ -172,17 +198,17 @@ func LoadFromFile(path string) (*Registry, error) {
 // Se mantiene como fallback cuando TENANTS_FILE no está definido.
 func LoadFromEnvLegacy() (*Registry, error) {
 	t := &Tenant{
-		ID:             DefaultTenantID,
-		Nombre:         envOr("LEGACY_TENANT_NAME", "Sistema base"),
-		MSPID:          os.Getenv("MSPID"),
-		CertPath:       os.Getenv("CERT_PATH"),
-		KeyPathDir:     os.Getenv("KEY_PATH_DIR"),
-		TLSCertPath:    os.Getenv("TLS_CERT_PATH"),
-		PeerEndpoint:   os.Getenv("PEER_ENDPOINT"),
-		PeerHostAlias:  os.Getenv("PEER_HOST_ALIAS"),
-		Canal:          envOr("CHANNEL_NAME", "datos"),
-		Chaincode:      envOr("CHAINCODE_NAME", "dato_cc"),
-		APIKeys:        map[string]string{},
+		ID:            DefaultTenantID,
+		Nombre:        envOr("LEGACY_TENANT_NAME", "Sistema base"),
+		MSPID:         os.Getenv("MSPID"),
+		CertPath:      os.Getenv("CERT_PATH"),
+		KeyPathDir:    os.Getenv("KEY_PATH_DIR"),
+		TLSCertPath:   os.Getenv("TLS_CERT_PATH"),
+		PeerEndpoint:  os.Getenv("PEER_ENDPOINT"),
+		PeerHostAlias: os.Getenv("PEER_HOST_ALIAS"),
+		Canal:         envOr("CHANNEL_NAME", "datos"),
+		Chaincode:     envOr("CHAINCODE_NAME", "dato_cc"),
+		APIKeys:       map[string]string{},
 	}
 	addLegacyKey(t.APIKeys, "API_KEY_ADMIN", RoleAdmin)
 	addLegacyKey(t.APIKeys, "API_KEY_INTEGRADOR", RoleIntegrador)

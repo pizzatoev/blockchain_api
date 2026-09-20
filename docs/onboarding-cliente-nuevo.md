@@ -81,6 +81,11 @@ tenants:
       "agri-admin-2026": admin
       "agri-int-2026":   integrador
       "agri-lect-2026":  solo_lectura
+    # Opcional. Sin este bloque, todas las escrituras del integrador quedan pendientes.
+    aprobaciones:
+      altas_automaticas:
+        - lote_creado
+        - actividad_campo_completada
 ```
 
 > Las **API keys deben ser únicas en todo el archivo**. Si una key se repite, el middleware no arranca.

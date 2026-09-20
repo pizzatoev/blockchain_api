@@ -62,5 +62,10 @@ web-portal-api/data/
 **/portal.db
 **/portal.db-*
 
+# --- Middleware API (SQLite local) ---
+api-middleware/data/
+**/solicitudes.db
+**/solicitudes.db-*
+
 # --- SO ---
 .DS_Store

@@ -27,6 +27,10 @@ tenants:
     api_keys:
       "agri-admin": admin
       "agri-lect": solo_lectura
+    aprobaciones:
+      altas_automaticas:
+        - lote_creado
+        - actividad_campo_completada
 `
 	if err := os.WriteFile(yamlPath, []byte(yaml), 0o644); err != nil {
 		t.Fatalf("write tmp yaml: %v", err)
@@ -40,6 +44,16 @@ tenants:
 	}
 	if reg.Default != "clientes" {
 		t.Fatalf("default debería ser clientes, got %s", reg.Default)
+	}
+	agricultura := reg.Get("agricultura")
+	if agricultura == nil || !agricultura.PermiteAltaAutomatica("LOTE_CREADO") {
+		t.Fatalf("agricultura debería permitir lote_creado: %+v", agricultura)
+	}
+	if agricultura.PermiteAltaAutomatica("certificacion_lote") {
+		t.Fatal("certificacion_lote no debe quedar autorizada por una coincidencia parcial")
+	}
+	if reg.Get("clientes").PermiteAltaAutomatica("lote_creado") {
+		t.Fatal("un tenant sin política debe denegar altas automáticas")
 	}
 	cases := []struct {
 		key      string

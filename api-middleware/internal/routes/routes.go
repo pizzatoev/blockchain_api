@@ -30,12 +30,9 @@ func SetupRoutes(router *gin.Engine) {
 	// =========================================================================
 	// Endpoints genéricos multi-tenant (modelo de datos universal dato_cc)
 	// =========================================================================
-	// Modelo genérico: clave libre + payload JSON. Cualquier sistema externo
-	// puede persistir cualquier estructura de negocio de forma inmutable.
-	//
-	// Escritura (POST/PUT/DELETE/restaurar): el integrador NO confirma en la
-	// cadena; crea una solicitud pendiente que el admin aprueba. El admin
-	// escribe directamente. La cola de aprobación vive en internal/aprobaciones.
+	// Escritura: admin confirma en cadena; integrador crea solicitud pendiente
+	// (POST/PUT destructivo/DELETE/restaurar → 202). Cola en SQLite.
+	router.GET("/health", handlers.Healthz)
 	router.GET("/datos", append(authCualquierRol, handlers.ListarDatos)...)
 	router.POST("/datos", append(authIntegradorOAdmin, handlers.CrearDato)...)
 	router.GET("/datos/:datoId", append(authCualquierRol, handlers.ConsultarDato)...)
@@ -45,12 +42,13 @@ func SetupRoutes(router *gin.Engine) {
 	router.POST("/datos/:datoId/restaurar", append(authIntegradorOAdmin, handlers.RestaurarDato)...)
 
 	// Flujo de aprobación: solicitudes de cambio de los integradores.
-	// Cualquier rol consulta; solo admin aprueba/rechaza.
 	router.GET("/solicitudes", append(authCualquierRol, handlers.ListarSolicitudes)...)
 	router.GET("/solicitudes/:solicitudId", append(authCualquierRol, handlers.ConsultarSolicitud)...)
 	router.POST("/solicitudes/:solicitudId/aprobar", append(authSoloAdmin, handlers.AprobarSolicitud)...)
 	router.POST("/solicitudes/:solicitudId/rechazar", append(authSoloAdmin, handlers.RechazarSolicitud)...)
 
+	// Idempotencia / contingencia: estado por operacionId del integrador.
+	router.GET("/operaciones/:operacionId", append(authCualquierRol, handlers.ConsultarOperacion)...)
 	// Invocación controlada por lista blanca (hito 2.5) — integradores (contrato OpenAPI)
 	router.POST("/chaincode/invocar", append(authIntegradorOAdmin, handlers.InvocarChaincodeIntegrador)...)
 

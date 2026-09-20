@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"api-middleware/internal/aprobaciones"
 	"api-middleware/internal/bitacora"
 	"api-middleware/internal/fabric"
 	"api-middleware/internal/middleware"
@@ -64,7 +65,12 @@ func main() {
 		log.Println("Sin configuración de tenants; el API correrá en modo degradado.")
 	}
 
-	// 3.2 Notificador a administradores: bus en memoria + canales SMTP/webhook/SSE.
+	// 3.2 Persistencia de solicitudes (fail-fast: sin fallback silencioso a memoria).
+	if err := aprobaciones.InitDefaultFromEnv(); err != nil {
+		log.Fatal("ERROR FATAL store de solicitudes: ", err)
+	}
+
+	// 3.3 Notificador a administradores: bus en memoria + canales SMTP/webhook/SSE.
 	notificador.Default = notificador.Nuevo(reg, 256)
 	notificador.Default.RegistrarCanal(notificador.NuevoCanalEmail(notificador.ConfigSMTPDesdeEnv()))
 	notificador.Default.RegistrarCanal(notificador.NuevoCanalWebhook())
@@ -132,7 +138,7 @@ func corsMiddleware() gin.HandlerFunc {
 				c.Header("Vary", "Origin")
 			}
 		}
-		c.Header("Access-Control-Allow-Headers", "Content-Type, X-API-Key, X-Admin-Api-Key, X-Actor-Name, X-Actor-Role, X-Actor-Username, X-Actor-Id, X-Correlation-Id")
+		c.Header("Access-Control-Allow-Headers", "Content-Type, X-API-Key, X-Admin-Api-Key, X-Actor-Name, X-Actor-Role, X-Actor-Rol, X-Actor-Username, X-Actor-Id, X-Correlation-Id, X-Operacion-Id")
 		c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 		c.Header("Access-Control-Expose-Headers", "X-Operacion-Id")
 		c.Header("Access-Control-Max-Age", "600")

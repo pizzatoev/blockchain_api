@@ -13,8 +13,11 @@ info:
     a partir de la clave. Las rutas bajo `/admin/` usan `X-Admin-Api-Key` y no
     forman parte de este esquema público.
 
-    Flujo de aprobación: las escrituras de un `integrador` NO se confirman en la
-    cadena; crean una SOLICITUD pendiente que un `admin` aprueba o rechaza.
+    Flujo de aprobación: las escrituras de un `integrador` crean una SOLICITUD.
+    Por defecto queda pendiente para un `admin`. Cada tenant puede autorizar una
+    lista exacta de tipos de alta append-only que se resuelven automáticamente;
+    requieren `X-Operacion-Id`. Ediciones, bajas y restauraciones nunca se
+    automatizan.
 
     NOTA: las familias `/datos/*` y `/solicitudes/*` aceptan payload JSON libre,
     por lo que su validación se realiza en el handler (no en este contrato);
@@ -50,9 +53,11 @@ paths:
     post:
       security: [{ ApiKeyAuth: [] }]
       tags: [datos]
-      summary: Registrar dato (admin confirma; integrador propone)
+      summary: Registrar dato (admin, solicitud o alta automática configurada)
       description: >-
-        Admin: escribe directo (201). Integrador: crea solicitud pendiente (202).
+        Admin: escribe directo (201). Integrador: crea solicitud pendiente (202),
+        salvo tipos de alta append-only incluidos en la política del tenant, que
+        se aprueban automáticamente (201) si incluyen X-Operacion-Id.
       requestBody:
         required: true
         content:
@@ -60,7 +65,7 @@ paths:
             schema: { $ref: '#/components/schemas/EntradaDato' }
             example: { datoId: PARCELA-001, tipo: parcela, payload: { cultivo: maiz, hectareas: 12 } }
       responses:
-        '201': { description: Dato confirmado en cadena (admin), content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaExitoTx' } } } }
+        '201': { description: Dato confirmado en cadena (admin o política automática), content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaExitoTx' } } } }
         '202': { description: Cambio pendiente de aprobación (integrador), content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaPendiente' } } } }
         '400': { $ref: '#/components/responses/Validacion' }
         '401': { $ref: '#/components/responses/SinCredencial' }
@@ -256,6 +261,49 @@ paths:
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { description: La solicitud ya fue resuelta, content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaError' } } } }
 
+  /operaciones/{operacionId}:
+    parameters:
+      - { name: operacionId, in: path, required: true, schema: { type: string } }
+    get:
+      security: [{ ApiKeyAuth: [] }]
+      tags: [aprobaciones]
+      summary: Consultar estado por X-Operacion-Id
+      description: Contingenica/idempotencia — permite a AgroFusion conocer solicitudId, estado y txId.
+      responses:
+        '200':
+          description: Estado de la operación
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  solicitudId: { type: string }
+                  operacionId: { type: string }
+                  datoId: { type: string }
+                  estado: { type: string }
+                  txId: { type: string }
+                  motivo: { type: string }
+                  fecha: { type: string }
+        '401': { $ref: '#/components/responses/SinCredencial' }
+        '403': { $ref: '#/components/responses/SinPermiso' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /health:
+    get:
+      tags: [auditoria]
+      summary: Liveness del api-middleware
+      responses:
+        '200':
+          description: Servicio arriba
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  status: { type: string }
+
   /chaincode/invocar:
     post:
       security: [{ ApiKeyAuth: [] }]
@@ -442,14 +490,17 @@ components:
         tipoDato: { type: string }
         payload: {}
         txIdOrigen: { type: string }
+        operacionId: { type: string }
         solicitante: { type: string }
         solicitanteNombre: { type: string }
-        estado: { type: string, enum: [pendiente, aprobada, rechazada] }
+        solicitanteRol: { type: string }
+        estado: { type: string, enum: [pendiente, aprobada, rechazada, fallida] }
         creadaEn: { type: string, format: date-time }
         resueltaEn: { type: string, format: date-time }
         resueltaPor: { type: string }
         motivo: { type: string }
         txIdResultado: { type: string }
+        requestHash: { type: string }
 
     SolicitudInvocacionChaincode:
       type: object
@@ -496,6 +547,8 @@ components:
         ok: { type: boolean, example: true }
         estado: { type: string, example: pendiente }
         solicitudId: { type: string }
+        operacionId: { type: string }
+        datoId: { type: string }
         operacion: { type: string }
         mensaje: { type: string }
 

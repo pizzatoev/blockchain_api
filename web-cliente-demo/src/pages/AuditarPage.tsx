@@ -83,6 +83,10 @@ function etiquetaCampo(campo: string): string {
   return campo
 }
 
+function tituloRevisionLedger(rowAnterior: unknown, _actual: Record<string, unknown>): string {
+  return rowAnterior ? 'Comparativa de Cambios' : 'Registro Inicial del Dato'
+}
+
 function datosComparablesRevision(raw: unknown): Record<string, unknown> {
   const origen = extraerPayloadDato(raw) ?? asRecord(raw)
   const omitidos = new Set(['actividades', 'producciones', 'notas', 'notasLedger', '_baasMeta'])
@@ -1002,7 +1006,7 @@ export default function AuditarPage() {
               <div className="mb-4 flex items-center justify-between border-b border-line pb-4">
                 <div>
                   <h3 className="text-sm font-semibold text-ink">
-                    {rowAnterior ? 'Comparativa de Cambios' : 'Registro Inicial del Cliente'}
+                    {tituloRevisionLedger(rowAnterior, actualComparable)}
                   </h3>
                   <p className="text-[10px] text-muted font-mono truncate max-w-[300px]">{row.firma}</p>
                 </div>

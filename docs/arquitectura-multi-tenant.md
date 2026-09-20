@@ -65,7 +65,7 @@ flowchart LR
 | Rol | Permisos |
 |-----|----------|
 | `admin` | Todo: registrar, editar, consultar, dar de baja, transferir tokens, etc. |
-| `integrador` | Registrar, editar, consultar (sin operaciones sensibles tipo emisión de tokens). |
+| `integrador` | Consultar y proponer cambios. Solo altas append-only autorizadas por el tenant se confirman automáticamente. |
 | `solo_lectura` | Solo `GET`. |
 
 ---
@@ -105,13 +105,18 @@ sequenceDiagram
   MW->>Auth: validar X-API-Key
   Auth->>TR: lookup(key) → (tenant=agricultura, rol=integrador)
   Auth-->>MW: contexto.tenant=agricultura, rol=integrador
+  MW->>MW: crear solicitud idempotente
+  alt tipo incluido en altas_automaticas + X-Operacion-Id
   MW->>TR: gatewayFor(agricultura)
   TR-->>MW: Gateway OrgAgriMSP
   MW->>FB: SubmitTransaction(canal=agricultura, cc=dato_cc, CreateDato, ...)
   FB->>L: endoso + ordering + commit
   L-->>FB: txID OK
   FB-->>MW: SubmitResult
-  MW-->>App: 201 {ok:true, txId, datoId}
+  MW-->>App: 201 {estado:aprobada, solicitudId, txId}
+  else tipo no autorizado
+  MW-->>App: 202 {estado:pendiente, solicitudId}
+  end
 ```
 
 ---

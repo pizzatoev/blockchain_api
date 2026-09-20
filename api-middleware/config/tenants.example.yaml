@@ -87,3 +87,52 @@ tenants:
           asunto: "[Salud] {tipo} → {recurso}"
           destinatarios:
             - admin-salud@empresa.com
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # Tenant AgroFusion — placeholders. NO inventar secretos reales.
+  # Sustituir certs/keys/API keys en el entorno de despliegue (Railway/local).
+  # La creación del canal Fabric sigue siendo MANUAL (peer channel create/join
+  # + chaincode approve/commit). Este bloque solo documenta la forma esperada.
+  # ─────────────────────────────────────────────────────────────────────────
+  agrofusion:
+    nombre: "AgroFusion"
+    descripcion: "Integración certificaciones de lote de campo → dato_cc"
+    msp_id: "Org1MSP"
+    cert_path: "${AGROFUSION_CERT_PATH}"
+    key_path_dir: "${AGROFUSION_KEY_PATH_DIR}"
+    tls_cert_path: "${AGROFUSION_TLS_CERT_PATH}"
+    peer_endpoint: "${AGROFUSION_PEER_ENDPOINT}"
+    peer_host_alias: "${AGROFUSION_PEER_HOST_ALIAS}"
+    canal: "agrofusion"
+    chaincode: "dato_cc"
+    api_keys:
+      # Valores reales SOLO vía secrets del entorno / tenants.yaml no versionado
+      "${AGROFUSION_API_KEY_ADMIN}": admin
+      "${AGROFUSION_API_KEY_INTEGRADOR}": integrador
+      "${AGROFUSION_API_KEY_LECTURA}": solo_lectura
+    aprobaciones:
+      # Solo altas append-only con X-Operacion-Id. Todo tipo no listado,
+      # y cualquier edición/baja/restauración, requiere aprobación humana.
+      altas_automaticas:
+        - lote_creado
+        - lote_actualizado
+        - siembra_registrada
+        - actividad_campo_completada
+    notificaciones:
+      activado: true
+      eventos:
+        - solicitud.creada
+        - solicitud.aprobada
+        - solicitud.rechazada
+        - solicitud.resuelta
+        - dato.creado
+        - dato.editado
+      roles_actor:
+        - integrador
+        - admin
+      destinos:
+        - tipo: webhook
+          url: "${AGROFUSION_WEBHOOK_URL}"
+          metodo: POST
+          token: "${AGROFUSION_WEBHOOK_TOKEN}"
+          # Ejemplo: https://<agrofusion>.up.railway.app/api/webhooks/blockchain/certificaciones

@@ -10,9 +10,11 @@ import (
 	"api-middleware/internal/middleware"
 	"api-middleware/internal/notificador"
 	"api-middleware/pkg/models"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -22,7 +24,7 @@ type entradaResolucion struct {
 }
 
 // ListarSolicitudes devuelve las solicitudes del tenant. Filtro opcional por
-// estado con ?estado=pendiente|aprobada|rechazada.
+// estado con ?estado=pendiente|procesando|aprobada|rechazada|fallida.
 func ListarSolicitudes(c *gin.Context) {
 	tenantID := middleware.TenantFromContext(c)
 	estado := aprobaciones.Estado(strings.TrimSpace(c.Query("estado")))
@@ -47,35 +49,59 @@ func ConsultarSolicitud(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"ok": true, "solicitud": sol})
 }
 
-// AprobarSolicitud confirma el cambio propuesto: ejecuta la operación en la
-// cadena y marca la solicitud como aprobada. Solo admin (ver routes.go).
+// AprobarSolicitud: reserva atómica → Fabric → confirma. Solo un admin gana la carrera.
 func AprobarSolicitud(c *gin.Context) {
 	tenantID := middleware.TenantFromContext(c)
 	id := strings.TrimSpace(c.Param("solicitudId"))
-	sol, ok := aprobaciones.Default.Obtener(tenantID, id)
-	if !ok {
-		c.JSON(http.StatusNotFound, models.RespuestaError{Ok: false, Codigo: "NO_ENCONTRADO", Mensaje: "Solicitud no encontrada"})
-		return
-	}
-	if sol.Estado != aprobaciones.Pendiente {
-		c.JSON(http.StatusConflict, models.RespuestaError{Ok: false, Codigo: "SOLICITUD_RESUELTA", Mensaje: "La solicitud ya fue resuelta (estado=" + string(sol.Estado) + ")"})
+	aprobador, _ := actorDesdeContexto(c)
+
+	sol, err := aprobaciones.Default.AdquirirParaProcesar(tenantID, id, aprobador)
+	if err != nil {
+		if errors.Is(err, aprobaciones.ErrNoEncontrada) {
+			c.JSON(http.StatusNotFound, models.RespuestaError{Ok: false, Codigo: "NO_ENCONTRADO", Mensaje: "Solicitud no encontrada"})
+			return
+		}
+		c.JSON(http.StatusConflict, models.RespuestaError{
+			Ok: false, Codigo: "SOLICITUD_RESUELTA",
+			Mensaje: "La solicitud no está pendiente o ya está siendo procesada",
+		})
 		return
 	}
 
 	res, desde, err := ejecutarOperacionSolicitud(tenantID, sol)
 	if err != nil {
-		// No se resuelve la solicitud si la cadena falla; queda pendiente.
+		_ = aprobaciones.Default.LiberarProceso(tenantID, id)
 		renderErrorOperacion(c, err)
 		return
 	}
 
-	aprobador, _ := actorDesdeContexto(c)
 	actualizada, errResolver := aprobaciones.Default.Resolver(tenantID, id, aprobaciones.Aprobada, aprobador, "", res.TxID)
 	if errResolver != nil {
 		c.JSON(http.StatusConflict, models.RespuestaError{Ok: false, Codigo: "SOLICITUD_RESUELTA", Mensaje: errResolver.Error()})
 		return
 	}
 
+	fecha := time.Now().UTC().Format(time.RFC3339)
+	if actualizada.ResueltaEn != nil {
+		fecha = actualizada.ResueltaEn.UTC().Format(time.RFC3339)
+	}
+	meta := map[string]any{
+		"evento":      notificador.EventoSolicitudAprobada,
+		"solicitudId": actualizada.ID,
+		"operacionId": actualizada.OperacionID,
+		"datoId":      actualizada.DatoID,
+		"estado":      "aprobada",
+		"txId":        res.TxID,
+		"fecha":       fecha,
+		"operacion":   string(actualizada.Operacion),
+	}
+	publicarNotificacionConMetadata(c,
+		notificador.EventoSolicitudAprobada,
+		sol.DatoID,
+		res.TxID,
+		fmt.Sprintf("Solicitud %s aprobada por %q (op=%s sobre %q)", sol.ID, aprobador, sol.Operacion, sol.DatoID),
+		meta,
+	)
 	publicarNotificacion(c,
 		eventoPorOperacion(sol.Operacion),
 		sol.DatoID,
@@ -98,11 +124,15 @@ func RechazarSolicitud(c *gin.Context) {
 	id := strings.TrimSpace(c.Param("solicitudId"))
 
 	var in entradaResolucion
-	_ = c.ShouldBindJSON(&in) // motivo opcional
+	_ = c.ShouldBindJSON(&in)
 
 	aprobador, _ := actorDesdeContexto(c)
 	actualizada, err := aprobaciones.Default.Resolver(tenantID, id, aprobaciones.Rechazada, aprobador, strings.TrimSpace(in.Motivo), "")
 	if err != nil {
+		if errors.Is(err, aprobaciones.ErrNoEncontrada) {
+			c.JSON(http.StatusNotFound, models.RespuestaError{Ok: false, Codigo: "NO_ENCONTRADO", Mensaje: "Solicitud no encontrada"})
+			return
+		}
 		if _, ok := aprobaciones.Default.Obtener(tenantID, id); !ok {
 			c.JSON(http.StatusNotFound, models.RespuestaError{Ok: false, Codigo: "NO_ENCONTRADO", Mensaje: "Solicitud no encontrada"})
 			return
@@ -111,16 +141,34 @@ func RechazarSolicitud(c *gin.Context) {
 		return
 	}
 
+	fecha := time.Now().UTC().Format(time.RFC3339)
+	if actualizada.ResueltaEn != nil {
+		fecha = actualizada.ResueltaEn.UTC().Format(time.RFC3339)
+	}
+	meta := map[string]any{
+		"evento":      notificador.EventoSolicitudRechazada,
+		"solicitudId": actualizada.ID,
+		"operacionId": actualizada.OperacionID,
+		"datoId":      actualizada.DatoID,
+		"estado":      "rechazada",
+		"txId":        "",
+		"fecha":       fecha,
+		"motivo":      actualizada.Motivo,
+		"operacion":   string(actualizada.Operacion),
+	}
+	publicarNotificacionConMetadata(c,
+		notificador.EventoSolicitudRechazada,
+		actualizada.DatoID,
+		"",
+		fmt.Sprintf("Solicitud %s rechazada por %q", actualizada.ID, aprobador),
+		meta,
+	)
 	publicarNotificacionConMetadata(c,
 		notificador.EventoSolicitudResuelta,
 		actualizada.DatoID,
 		"",
 		fmt.Sprintf("Solicitud %s rechazada por %q", actualizada.ID, aprobador),
-		map[string]any{
-			"solicitudId": actualizada.ID,
-			"estado":      "rechazada",
-			"operacion":   string(actualizada.Operacion),
-		},
+		meta,
 	)
 	c.JSON(http.StatusOK, gin.H{
 		"ok":        true,
@@ -130,11 +178,10 @@ func RechazarSolicitud(c *gin.Context) {
 	})
 }
 
-// ejecutarOperacionSolicitud ejecuta en la cadena el cambio de una solicitud.
 func ejecutarOperacionSolicitud(tenantID string, sol aprobaciones.Solicitud) (*fabric.SubmitResult, string, error) {
 	switch sol.Operacion {
 	case aprobaciones.OpCrear:
-		res, err := ejecutarCrearDato(tenantID, sol.DatoID, sol.TipoDato, sol.Payload)
+		res, err := ejecutarCrearOActualizarDato(tenantID, sol.DatoID, sol.TipoDato, sol.Payload)
 		return res, "", err
 	case aprobaciones.OpActualizar:
 		res, err := ejecutarActualizarDato(tenantID, sol.DatoID, sol.TipoDato, sol.Payload)
@@ -147,6 +194,19 @@ func ejecutarOperacionSolicitud(tenantID string, sol aprobaciones.Solicitud) (*f
 	default:
 		return nil, "", &opError{HTTP: http.StatusInternalServerError, Codigo: "OPERACION_DESCONOCIDA", Mensaje: "Operación de solicitud no soportada"}
 	}
+}
+
+// ejecutarCrearOActualizarDato: Update solo si ReadDato confirma existencia;
+// Create solo si el ledger responde "no encontrado". Otros errores se propagan.
+func ejecutarCrearOActualizarDato(tenantID, datoID, tipo string, payload []byte) (*fabric.SubmitResult, error) {
+	_, err := fabric.EvaluateTransactionTenant(tenantID, "", "", "ReadDato", strings.TrimSpace(datoID))
+	if err == nil {
+		return ejecutarActualizarDato(tenantID, datoID, tipo, payload)
+	}
+	if esErrorLedgerNoEncontrado(err) {
+		return ejecutarCrearDato(tenantID, datoID, tipo, payload)
+	}
+	return nil, err
 }
 
 func eventoPorOperacion(op aprobaciones.Operacion) string {

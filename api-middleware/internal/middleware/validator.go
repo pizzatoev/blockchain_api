@@ -117,5 +117,11 @@ func omitirValidacionOpenAPI(raw string) bool {
 	if low == "/solicitudes" || strings.HasPrefix(low, "/solicitudes/") {
 		return true
 	}
+	if low == "/operaciones" || strings.HasPrefix(low, "/operaciones/") {
+		return true
+	}
+	if low == "/health" {
+		return true
+	}
 	return false
 }

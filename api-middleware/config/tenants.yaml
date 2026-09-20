@@ -18,6 +18,12 @@ tenants:
             agri-admin-2026: admin
             agri-int-2026: integrador
             agri-lect-2026: solo_lectura
+        aprobaciones:
+            altas_automaticas:
+                - lote_creado
+                - lote_actualizado
+                - siembra_registrada
+                - actividad_campo_completada
         notificaciones:
             activado: true
             eventos:

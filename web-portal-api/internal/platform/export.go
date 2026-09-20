@@ -21,35 +21,40 @@ const (
 )
 
 type tenantsYAML struct {
-	Default string                       `yaml:"default"`
-	Tenants map[string]tenantYAMLBlock   `yaml:"tenants"`
+	Default string                     `yaml:"default"`
+	Tenants map[string]tenantYAMLBlock `yaml:"tenants"`
 }
 
 type tenantYAMLBlock struct {
-	Nombre        string            `yaml:"nombre"`
-	Descripcion   string            `yaml:"descripcion"`
-	MSPID         string            `yaml:"msp_id"`
-	CertPath      string            `yaml:"cert_path"`
-	KeyPathDir    string            `yaml:"key_path_dir"`
-	TLSCertPath   string            `yaml:"tls_cert_path"`
-	PeerEndpoint  string            `yaml:"peer_endpoint"`
-	PeerHostAlias string            `yaml:"peer_host_alias"`
-	Canal         string            `yaml:"canal"`
-	Chaincode     string            `yaml:"chaincode"`
-	APIKeys       map[string]string `yaml:"api_keys"`
-	Notificaciones notifYAMLBlock   `yaml:"notificaciones"`
+	Nombre         string                 `yaml:"nombre"`
+	Descripcion    string                 `yaml:"descripcion"`
+	MSPID          string                 `yaml:"msp_id"`
+	CertPath       string                 `yaml:"cert_path"`
+	KeyPathDir     string                 `yaml:"key_path_dir"`
+	TLSCertPath    string                 `yaml:"tls_cert_path"`
+	PeerEndpoint   string                 `yaml:"peer_endpoint"`
+	PeerHostAlias  string                 `yaml:"peer_host_alias"`
+	Canal          string                 `yaml:"canal"`
+	Chaincode      string                 `yaml:"chaincode"`
+	APIKeys        map[string]string      `yaml:"api_keys"`
+	Aprobaciones   *aprobacionesYAMLBlock `yaml:"aprobaciones,omitempty"`
+	Notificaciones notifYAMLBlock         `yaml:"notificaciones"`
+}
+
+type aprobacionesYAMLBlock struct {
+	AltasAutomaticas []string `yaml:"altas_automaticas,omitempty"`
 }
 
 type notifYAMLBlock struct {
-	Activado   bool     `yaml:"activado"`
-	Eventos    []string `yaml:"eventos"`
-	RolesActor []string `yaml:"roles_actor"`
+	Activado   bool                     `yaml:"activado"`
+	Eventos    []string                 `yaml:"eventos"`
+	RolesActor []string                 `yaml:"roles_actor"`
 	Destinos   []map[string]interface{} `yaml:"destinos"`
 }
 
 type Exporter struct {
-	TenantsYAMLPath     string
-	UsuariosAdminPath   string
+	TenantsYAMLPath   string
+	UsuariosAdminPath string
 }
 
 func NewExporter(tenantsPath, usuariosPath string) *Exporter {
@@ -129,8 +134,8 @@ func (e *Exporter) mergeTenantsYAML(req *TenantRequest, keys map[string]string) 
 			RolesActor: []string{"integrador"},
 			Destinos: []map[string]interface{}{
 				{
-					"tipo": "email",
-					"asunto": fmt.Sprintf("[%s] {tipo} → {recurso}", req.OrgName),
+					"tipo":          "email",
+					"asunto":        fmt.Sprintf("[%s] {tipo} → {recurso}", req.OrgName),
 					"destinatarios": []string{email},
 				},
 			},
@@ -161,9 +166,9 @@ func (e *Exporter) mergeUsuariosYAML(req *TenantRequest, keys map[string]string,
 	doc.Tenants[req.TenantID] = usuariosadmin.TenantConfig{
 		Nombre: req.OrgName,
 		APIKeys: map[string]string{
-			"admin":       keys["admin"],
-			"integrador":  keys["integrador"],
-			"lectura":     keys["lectura"],
+			"admin":      keys["admin"],
+			"integrador": keys["integrador"],
+			"lectura":    keys["lectura"],
 		},
 	}
 
