@@ -120,6 +120,8 @@ tenants:
         - actividad_campo_completada
         - cosecha_registrada
         - cosecha_almacenada
+        - envio_planta_iniciado
+        - recepcion_planta_confirmada
     notificaciones:
       activado: true
       eventos:
