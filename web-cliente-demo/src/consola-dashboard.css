@@ -1369,6 +1369,46 @@
   white-space: nowrap;
 }
 
+.consola-inventario-tipo-proceso {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--nex-dash-ink);
+}
+
+.consola-inventario-chevron {
+  transition: transform 0.15s ease;
+}
+
+.consola-inventario-chevron--open {
+  transform: rotate(180deg);
+}
+
+.consola-inventario-eventos-row > td {
+  background: #f8fafc;
+  padding: 0.65rem 0.75rem 0.85rem;
+}
+
+.consola-inventario-eventos-table {
+  margin: 0;
+  background: #fff;
+  border: 1px solid var(--nex-dash-border);
+  border-radius: 0.6rem;
+  overflow: hidden;
+}
+
+.consola-inventario-eventos-lista {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.consola-inventario-card--grupo {
+  background: #fbfdff;
+}
+
 .consola-inventario-historial-btn {
   text-decoration: none;
 }

@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { IconGitBranch, IconHistory, IconRefresh } from '@tabler/icons-react'
+import { IconChevronDown, IconGitBranch, IconHistory, IconRefresh } from '@tabler/icons-react'
 import { useAppStore } from '../context/AppStoreContext'
 import { clienteLedgerEstadoResumen } from '../lib/clienteLedgerEstado'
 import { filtrarDatos, opcionesFiltroDato, type FiltrosDato } from '../lib/datoFiltros'
-import { identidadTrazabilidad, rutaTrazabilidad } from '../lib/datoTimeline'
+import {
+  agruparDatosRegistrados,
+  entradaContieneDatoId,
+  rutaTrazabilidadGrupo,
+  type DatoInventarioEntrada,
+  type DatoInventarioGrupo,
+} from '../lib/datoGrupos'
+import { etiquetaEvento, identidadTrazabilidad, rutaTrazabilidad } from '../lib/datoTimeline'
 import { formatShortDate } from '../lib/format'
 import type { ClienteApi } from '../types/api'
 
@@ -23,14 +30,6 @@ function formatRelativeTime(date: Date | null): string {
   return `hace ${hours} h`
 }
 
-function resumenEstadoPrincipal(rows: ClienteApi[]): string {
-  if (rows.length === 0) return 'Sin registros'
-  const activos = rows.filter((r) => clienteLedgerEstadoResumen(r) === 'activo').length
-  if (activos === rows.length) return `${activos} activos · sincronizados`
-  if (activos === 0) return 'Sin activos'
-  return `${activos} activos de ${rows.length}`
-}
-
 function resumenTipos(rows: ClienteApi[]): string {
   const tipos = [...new Set(rows.map((r) => r.tipoDocumento).filter(Boolean))].sort()
   if (tipos.length === 0) return '—'
@@ -43,6 +42,142 @@ function etiquetaEstado(c: ClienteApi): { label: string; cls: string } {
   if (s === 'activo') return { label: c.estado || 'Activo', cls: 'consola-badge consola-badge--ok' }
   if (s === 'baja') return { label: c.estado || 'Dado de baja', cls: 'consola-badge consola-badge--warn' }
   return { label: c.estado || 'Inactivo', cls: 'consola-badge' }
+}
+
+function AccionesEvento({ row }: { row: ClienteApi }) {
+  const trazabilidad = identidadTrazabilidad(row)
+  return (
+    <div className="consola-inventario-acciones">
+      {trazabilidad ? (
+        <Link
+          to={rutaTrazabilidad(trazabilidad)}
+          className="consola-btn consola-btn--secondary consola-btn--sm consola-inventario-historial-btn"
+        >
+          <IconGitBranch size={14} stroke={1.75} aria-hidden />
+          Ver trazabilidad
+        </Link>
+      ) : null}
+      <Link
+        to={`/app/historial-dato/${encodeURIComponent(row.clienteId)}`}
+        className="consola-btn consola-btn--primary consola-btn--sm consola-inventario-historial-btn"
+      >
+        <IconHistory size={14} stroke={1.75} aria-hidden />
+        Historial del registro
+      </Link>
+    </div>
+  )
+}
+
+function FilaEvento({
+  row,
+  focusId,
+  idPrefix = 'dato-row',
+}: {
+  row: ClienteApi
+  focusId?: string
+  idPrefix?: string
+}) {
+  const estado = etiquetaEstado(row)
+  return (
+    <tr
+      key={row.clienteId}
+      id={`${idPrefix}-${row.clienteId}`}
+      className={focusId === row.clienteId ? 'consola-inventario-row--focus' : undefined}
+    >
+      <td className="consola-inventario-id" title={row.clienteId}>
+        {row.clienteId}
+      </td>
+      <td className="consola-inventario-nombre" title={row.nombre}>
+        {row.nombre || '—'}
+      </td>
+      <td>{etiquetaEvento(row.evento || row.tipoDocumento || '')}</td>
+      <td>
+        <span className="consola-inventario-origen">{row.sistemaOrigen || 'Sin identificar'}</span>
+        <span className="consola-inventario-correlacion" title={row.correlacionId || undefined}>
+          {row.correlacionId || '—'}
+        </span>
+      </td>
+      <td>
+        <span className={estado.cls}>{estado.label}</span>
+      </td>
+      <td className="consola-inventario-fecha">{row.fechaAlta ? formatShortDate(row.fechaAlta) : '—'}</td>
+      <td>
+        <AccionesEvento row={row} />
+      </td>
+    </tr>
+  )
+}
+
+function TarjetaEvento({ row, focusId }: { row: ClienteApi; focusId?: string }) {
+  const estado = etiquetaEstado(row)
+  return (
+    <li
+      key={row.clienteId}
+      id={`dato-row-mobile-${row.clienteId}`}
+      className={`consola-inventario-card${focusId === row.clienteId ? ' consola-inventario-card--focus' : ''}`}
+    >
+      <div className="consola-inventario-card-head">
+        <span className="consola-inventario-id">{row.clienteId}</span>
+        <span className={estado.cls}>{estado.label}</span>
+      </div>
+      <p className="consola-inventario-card-nombre">{row.nombre || '—'}</p>
+      <dl className="consola-inventario-card-meta">
+        <div>
+          <dt>Tipo</dt>
+          <dd>{etiquetaEvento(row.evento || row.tipoDocumento || '')}</dd>
+        </div>
+        <div>
+          <dt>Origen</dt>
+          <dd>{row.sistemaOrigen || 'Sin identificar'}</dd>
+        </div>
+        <div>
+          <dt>Correlación</dt>
+          <dd>{row.correlacionId || '—'}</dd>
+        </div>
+        <div>
+          <dt>Última actualización</dt>
+          <dd>{row.fechaAlta ? formatShortDate(row.fechaAlta) : '—'}</dd>
+        </div>
+      </dl>
+      <AccionesEvento row={row} />
+    </li>
+  )
+}
+
+function AccionesGrupo({
+  grupo,
+  abierto,
+  onToggle,
+}: {
+  grupo: DatoInventarioGrupo
+  abierto: boolean
+  onToggle: () => void
+}) {
+  return (
+    <div className="consola-inventario-acciones">
+      <Link
+        to={rutaTrazabilidadGrupo(grupo)}
+        className="consola-btn consola-btn--secondary consola-btn--sm consola-inventario-historial-btn"
+      >
+        <IconGitBranch size={14} stroke={1.75} aria-hidden />
+        Ver trazabilidad
+      </Link>
+      <button
+        type="button"
+        className="consola-btn consola-btn--primary consola-btn--sm consola-inventario-historial-btn"
+        aria-expanded={abierto}
+        onClick={onToggle}
+      >
+        <IconChevronDown
+          size={14}
+          stroke={1.75}
+          aria-hidden
+          className={abierto ? 'consola-inventario-chevron consola-inventario-chevron--open' : 'consola-inventario-chevron'}
+        />
+        {abierto ? 'Ocultar eventos' : 'Ver eventos'}
+      </button>
+    </div>
+  )
 }
 
 export default function DatosRegistradosPage() {
@@ -67,6 +202,7 @@ export default function DatosRegistradosPage() {
   const [filtrosAplicados, setFiltrosAplicados] = useState<FiltrosDato>(FILTROS_VACIOS)
   const [ultimaActualizacion, setUltimaActualizacion] = useState<Date | null>(null)
   const [pagina, setPagina] = useState(1)
+  const [gruposAbiertos, setGruposAbiertos] = useState<Record<string, boolean>>({})
 
   const load = useCallback(async () => {
     await refreshDatosLedger()
@@ -85,26 +221,36 @@ export default function DatosRegistradosPage() {
   const sistemasOrigen = useMemo(() => opcionesFiltroDato(datosLedger, 'sistemaOrigen'), [datosLedger])
   const procesos = useMemo(() => opcionesFiltroDato(datosLedger, 'proceso'), [datosLedger])
   const eventos = useMemo(() => opcionesFiltroDato(datosLedger, 'evento'), [datosLedger])
+  const procesosTotales = useMemo(() => agruparDatosRegistrados(datosLedger).length, [datosLedger])
 
   const filasFiltradas = useMemo(() => filtrarDatos(datosLedger, filtrosAplicados), [datosLedger, filtrosAplicados])
+  const entradas = useMemo(() => agruparDatosRegistrados(filasFiltradas), [filasFiltradas])
 
-  const totalPaginas = Math.max(1, Math.ceil(filasFiltradas.length / PAGE_SIZE))
+  const totalPaginas = Math.max(1, Math.ceil(entradas.length / PAGE_SIZE))
   const paginaActual = Math.min(pagina, totalPaginas)
 
-  const filasPagina = useMemo(() => {
+  const entradasPagina = useMemo(() => {
     const start = (paginaActual - 1) * PAGE_SIZE
-    return filasFiltradas.slice(start, start + PAGE_SIZE)
-  }, [filasFiltradas, paginaActual])
+    return entradas.slice(start, start + PAGE_SIZE)
+  }, [entradas, paginaActual])
 
   useEffect(() => {
     setPagina(1)
   }, [filtrosAplicados])
 
   useEffect(() => {
+    if (!focusId) return
+    const entrada = entradas.find((item) => entradaContieneDatoId(item, focusId))
+    if (entrada?.kind === 'grupo') {
+      setGruposAbiertos((prev) => ({ ...prev, [entrada.correlacionId]: true }))
+    }
+  }, [focusId, entradas])
+
+  useEffect(() => {
     if (!focusId || datosLedgerLoading) return
     const el = document.getElementById(`dato-row-${focusId}`)
     if (el) requestAnimationFrame(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }))
-  }, [focusId, datosLedgerLoading, datosLedger.length])
+  }, [focusId, datosLedgerLoading, gruposAbiertos, entradasPagina])
 
   function aplicarFiltros() {
     setFiltrosAplicados({ busqueda, sistemaOrigen, proceso, evento })
@@ -118,11 +264,19 @@ export default function DatosRegistradosPage() {
     setFiltrosAplicados(FILTROS_VACIOS)
   }
 
+  function toggleGrupo(correlacionId: string) {
+    setGruposAbiertos((prev) => ({ ...prev, [correlacionId]: !prev[correlacionId] }))
+  }
+
+  function grupoAbierto(entrada: DatoInventarioEntrada): boolean {
+    return entrada.kind === 'grupo' && Boolean(gruposAbiertos[entrada.correlacionId])
+  }
+
   return (
     <div className="consola-inventario">
       <p className="consola-inventario-lead">
-        Consulta los registros disponibles. El historial del registro muestra las mutaciones de una
-        clave; la trazabilidad agrupa eventos relacionados por correlación.
+        Los procesos se agrupan por correlación. Cada evidencia individual conserva su historial de
+        registro; la trazabilidad muestra el proceso completo.
       </p>
 
       {datosLedgerAccessDenied ? (
@@ -143,19 +297,17 @@ export default function DatosRegistradosPage() {
 
       <div className="consola-inventario-summary">
         <div className="consola-inventario-stat">
-          <span className="consola-inventario-stat-label">Total de registros</span>
+          <span className="consola-inventario-stat-label">Procesos</span>
+          <span className="consola-inventario-stat-value">{datosLedgerLoading ? '…' : procesosTotales}</span>
+        </div>
+        <div className="consola-inventario-stat">
+          <span className="consola-inventario-stat-label">Evidencias</span>
           <span className="consola-inventario-stat-value">{datosLedgerLoading ? '…' : datosLedger.length}</span>
         </div>
         <div className="consola-inventario-stat">
           <span className="consola-inventario-stat-label">Tipos detectados</span>
           <span className="consola-inventario-stat-value" title={tiposUnicos.join(', ') || undefined}>
             {datosLedgerLoading ? '…' : resumenTipos(datosLedger)}
-          </span>
-        </div>
-        <div className="consola-inventario-stat">
-          <span className="consola-inventario-stat-label">Estado principal</span>
-          <span className="consola-inventario-stat-value">
-            {datosLedgerLoading ? '…' : resumenEstadoPrincipal(datosLedger)}
           </span>
         </div>
       </div>
@@ -167,9 +319,7 @@ export default function DatosRegistradosPage() {
             <p className="consola-panel-subtitle">
               {datosLedgerLoading
                 ? 'Cargando registros…'
-                : filasFiltradas.length === datosLedger.length
-                  ? `${filasFiltradas.length} registro(s) en la red`
-                  : `${filasFiltradas.length} de ${datosLedger.length} registro(s)`}
+                : `${entradas.length} proceso(s) · ${filasFiltradas.length} evidencia(s)`}
             </p>
           </div>
           <span className="consola-inventario-updated">
@@ -249,7 +399,7 @@ export default function DatosRegistradosPage() {
             <p className="consola-empty">Listado no disponible. Revise credenciales y vuelva a actualizar.</p>
           ) : datosLedger.length === 0 && !datosLedgerError ? (
             <p className="consola-empty">No hay registros disponibles en la red.</p>
-          ) : filasFiltradas.length === 0 ? (
+          ) : entradas.length === 0 ? (
             <p className="consola-empty">No se encontraron registros con esos filtros.</p>
           ) : (
             <>
@@ -257,65 +407,32 @@ export default function DatosRegistradosPage() {
                 <table className="consola-table consola-inventario-table">
                   <thead>
                     <tr>
-                      <th>ID del dato</th>
+                      <th>Proceso / ID</th>
                       <th>Nombre / resumen</th>
                       <th>Tipo</th>
                       <th>Origen / correlación</th>
                       <th>Estado</th>
-                      <th>Última actualización</th>
+                      <th>Última actividad</th>
                       <th>Acción</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filasPagina.map((r) => {
-                      const estado = etiquetaEstado(r)
-                      const trazabilidad = identidadTrazabilidad(r)
+                    {entradasPagina.map((entrada) => {
+                      if (entrada.kind === 'individual') {
+                        return <FilaEvento key={entrada.evento.clienteId} row={entrada.evento} focusId={focusId} />
+                      }
+
+                      const abierto = grupoAbierto(entrada)
+                      const enfocado = Boolean(focusId && entradaContieneDatoId(entrada, focusId))
                       return (
-                        <tr
-                          key={r.clienteId}
-                          id={`dato-row-${r.clienteId}`}
-                          className={focusId === r.clienteId ? 'consola-inventario-row--focus' : undefined}
-                        >
-                          <td className="consola-inventario-id" title={r.clienteId}>
-                            {r.clienteId}
-                          </td>
-                          <td className="consola-inventario-nombre" title={r.nombre}>
-                            {r.nombre || '—'}
-                          </td>
-                          <td>{r.tipoDocumento || '—'}</td>
-                          <td>
-                            <span className="consola-inventario-origen">{r.sistemaOrigen || 'Sin identificar'}</span>
-                            <span className="consola-inventario-correlacion" title={r.correlacionId || undefined}>
-                              {r.correlacionId || '—'}
-                            </span>
-                          </td>
-                          <td>
-                            <span className={estado.cls}>{estado.label}</span>
-                          </td>
-                          <td className="consola-inventario-fecha">
-                            {r.fechaAlta ? formatShortDate(r.fechaAlta) : '—'}
-                          </td>
-                          <td>
-                            <div className="consola-inventario-acciones">
-                              {trazabilidad ? (
-                                <Link
-                                  to={rutaTrazabilidad(trazabilidad)}
-                                  className="consola-btn consola-btn--secondary consola-btn--sm consola-inventario-historial-btn"
-                                >
-                                  <IconGitBranch size={14} stroke={1.75} aria-hidden />
-                                  Ver trazabilidad
-                                </Link>
-                              ) : null}
-                              <Link
-                                to={`/app/historial-dato/${encodeURIComponent(r.clienteId)}`}
-                                className="consola-btn consola-btn--primary consola-btn--sm consola-inventario-historial-btn"
-                              >
-                                <IconHistory size={14} stroke={1.75} aria-hidden />
-                                Historial del registro
-                              </Link>
-                            </div>
-                          </td>
-                        </tr>
+                        <GrupoFilas
+                          key={entrada.correlacionId}
+                          grupo={entrada}
+                          abierto={abierto}
+                          enfocado={enfocado}
+                          focusId={focusId}
+                          onToggle={() => toggleGrupo(entrada.correlacionId)}
+                        />
                       )
                     })}
                   </tbody>
@@ -323,56 +440,50 @@ export default function DatosRegistradosPage() {
               </div>
 
               <ul className="consola-inventario-cards consola-inventario-table-mobile">
-                {filasPagina.map((r) => {
-                  const estado = etiquetaEstado(r)
-                  const trazabilidad = identidadTrazabilidad(r)
+                {entradasPagina.map((entrada) => {
+                  if (entrada.kind === 'individual') {
+                    return <TarjetaEvento key={entrada.evento.clienteId} row={entrada.evento} focusId={focusId} />
+                  }
+
+                  const abierto = grupoAbierto(entrada)
+                  const enfocado = Boolean(focusId && entradaContieneDatoId(entrada, focusId))
                   return (
                     <li
-                      key={r.clienteId}
-                      id={`dato-row-mobile-${r.clienteId}`}
-                      className={`consola-inventario-card${focusId === r.clienteId ? ' consola-inventario-card--focus' : ''}`}
+                      key={entrada.correlacionId}
+                      className={`consola-inventario-card consola-inventario-card--grupo${enfocado ? ' consola-inventario-card--focus' : ''}`}
                     >
                       <div className="consola-inventario-card-head">
-                        <span className="consola-inventario-id">{r.clienteId}</span>
-                        <span className={estado.cls}>{estado.label}</span>
+                        <span className="consola-inventario-id" title={entrada.correlacionId}>
+                          {entrada.correlacionId}
+                        </span>
+                        <span className="consola-badge consola-badge--ok">{entrada.cantidad} eventos</span>
                       </div>
-                      <p className="consola-inventario-card-nombre">{r.nombre || '—'}</p>
+                      <p className="consola-inventario-card-nombre">{entrada.titulo}</p>
                       <dl className="consola-inventario-card-meta">
                         <div>
-                          <dt>Tipo</dt>
-                          <dd>{r.tipoDocumento || '—'}</dd>
-                        </div>
-                        <div>
                           <dt>Origen</dt>
-                          <dd>{r.sistemaOrigen || 'Sin identificar'}</dd>
+                          <dd>{entrada.sistemaOrigen || 'Sin identificar'}</dd>
                         </div>
                         <div>
-                          <dt>Correlación</dt>
-                          <dd>{r.correlacionId || '—'}</dd>
-                        </div>
-                        <div>
-                          <dt>Última actualización</dt>
-                          <dd>{r.fechaAlta ? formatShortDate(r.fechaAlta) : '—'}</dd>
+                          <dt>Última actividad</dt>
+                          <dd>
+                            {entrada.ultimoEvento}
+                            {entrada.ultimaFecha ? ` · ${formatShortDate(entrada.ultimaFecha)}` : ''}
+                          </dd>
                         </div>
                       </dl>
-                      <div className="consola-inventario-acciones">
-                        {trazabilidad ? (
-                          <Link
-                            to={rutaTrazabilidad(trazabilidad)}
-                            className="consola-btn consola-btn--secondary consola-btn--sm consola-inventario-historial-btn"
-                          >
-                            <IconGitBranch size={14} stroke={1.75} aria-hidden />
-                            Ver trazabilidad
-                          </Link>
-                        ) : null}
-                        <Link
-                          to={`/app/historial-dato/${encodeURIComponent(r.clienteId)}`}
-                          className="consola-btn consola-btn--primary consola-btn--sm consola-inventario-historial-btn"
-                        >
-                          <IconHistory size={14} stroke={1.75} aria-hidden />
-                          Historial del registro
-                        </Link>
-                      </div>
+                      <AccionesGrupo
+                        grupo={entrada}
+                        abierto={abierto}
+                        onToggle={() => toggleGrupo(entrada.correlacionId)}
+                      />
+                      {abierto ? (
+                        <ul className="consola-inventario-eventos-lista">
+                          {entrada.eventos.map((row) => (
+                            <TarjetaEvento key={row.clienteId} row={row} focusId={focusId} />
+                          ))}
+                        </ul>
+                      ) : null}
                     </li>
                   )
                 })}
@@ -406,5 +517,75 @@ export default function DatosRegistradosPage() {
         </div>
       </section>
     </div>
+  )
+}
+
+function GrupoFilas({
+  grupo,
+  abierto,
+  enfocado,
+  focusId,
+  onToggle,
+}: {
+  grupo: DatoInventarioGrupo
+  abierto: boolean
+  enfocado: boolean
+  focusId?: string
+  onToggle: () => void
+}) {
+  return (
+    <>
+      <tr className={enfocado ? 'consola-inventario-row--focus' : undefined}>
+        <td className="consola-inventario-id" title={grupo.correlacionId}>
+          {grupo.correlacionId}
+        </td>
+        <td className="consola-inventario-nombre" title={grupo.titulo}>
+          {grupo.titulo}
+        </td>
+        <td>
+          <span className="consola-inventario-tipo-proceso">Proceso</span>
+          <span className="consola-inventario-correlacion">{grupo.cantidad} evidencias</span>
+        </td>
+        <td>
+          <span className="consola-inventario-origen">{grupo.sistemaOrigen || 'Sin identificar'}</span>
+          <span className="consola-inventario-correlacion" title={grupo.correlacionId}>
+            {grupo.correlacionId}
+          </span>
+        </td>
+        <td>
+          <span className="consola-badge consola-badge--ok">{grupo.ultimoEvento}</span>
+        </td>
+        <td className="consola-inventario-fecha">
+          {grupo.ultimaFecha ? formatShortDate(grupo.ultimaFecha) : '—'}
+        </td>
+        <td>
+          <AccionesGrupo grupo={grupo} abierto={abierto} onToggle={onToggle} />
+        </td>
+      </tr>
+      {abierto ? (
+        <tr className="consola-inventario-eventos-row">
+          <td colSpan={7}>
+            <table className="consola-table consola-inventario-eventos-table">
+              <thead>
+                <tr>
+                  <th>ID del dato</th>
+                  <th>Nombre / resumen</th>
+                  <th>Evento</th>
+                  <th>Origen / correlación</th>
+                  <th>Estado</th>
+                  <th>Fecha</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+              <tbody>
+                {grupo.eventos.map((row) => (
+                  <FilaEvento key={row.clienteId} row={row} focusId={focusId} />
+                ))}
+              </tbody>
+            </table>
+          </td>
+        </tr>
+      ) : null}
+    </>
   )
 }
