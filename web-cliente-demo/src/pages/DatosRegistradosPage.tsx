@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { IconChevronDown, IconGitBranch, IconHistory, IconRefresh } from '@tabler/icons-react'
+import { IconChevronDown, IconGitBranch, IconHistory, IconRefresh, IconShield } from '@tabler/icons-react'
 import { useAppStore } from '../context/AppStoreContext'
 import { clienteLedgerEstadoResumen } from '../lib/clienteLedgerEstado'
 import { filtrarDatos, opcionesFiltroDato, type FiltrosDato } from '../lib/datoFiltros'
 import {
   agruparDatosRegistrados,
   entradaContieneDatoId,
+  rutaAuditoriaProceso,
   rutaTrazabilidadGrupo,
   type DatoInventarioEntrada,
   type DatoInventarioGrupo,
@@ -55,6 +56,15 @@ function AccionesEvento({ row }: { row: ClienteApi }) {
         >
           <IconGitBranch size={14} stroke={1.75} aria-hidden />
           Ver trazabilidad
+        </Link>
+      ) : null}
+      {row.correlacionId ? (
+        <Link
+          to={rutaAuditoriaProceso(row.correlacionId)}
+          className="consola-btn consola-btn--secondary consola-btn--sm consola-inventario-historial-btn"
+        >
+          <IconShield size={14} stroke={1.75} aria-hidden />
+          Auditar
         </Link>
       ) : null}
       <Link
@@ -161,6 +171,13 @@ function AccionesGrupo({
       >
         <IconGitBranch size={14} stroke={1.75} aria-hidden />
         Ver trazabilidad
+      </Link>
+      <Link
+        to={rutaAuditoriaProceso(grupo.correlacionId)}
+        className="consola-btn consola-btn--secondary consola-btn--sm consola-inventario-historial-btn"
+      >
+        <IconShield size={14} stroke={1.75} aria-hidden />
+        Auditar
       </Link>
       <button
         type="button"

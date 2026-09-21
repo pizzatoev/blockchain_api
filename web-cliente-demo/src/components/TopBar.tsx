@@ -36,7 +36,7 @@ const SECTION_META: Record<string, { title: string; subtitle: string }> = {
   '/app/auditoria': {
     title: 'Auditoría',
     subtitle:
-      'Eventos y operaciones registradas del tenant. Para el historial on-chain de un dato, usa Consultar registro o Historial del registro.',
+      'Evidencia técnica del proceso por correlación. El historial on-chain de una clave está en Historial del registro.',
   },
   '/app/trazabilidad': {
     title: 'Trazabilidad',

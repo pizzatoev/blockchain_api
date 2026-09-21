@@ -164,6 +164,10 @@ export function rutaTrazabilidadGrupo(grupo: DatoInventarioGrupo): string {
   return rutaTrazabilidad(grupo.correlacionId)
 }
 
+export function rutaAuditoriaProceso(correlacionId: string): string {
+  return `/app/auditoria?correlacionId=${encodeURIComponent(correlacionId.trim())}`
+}
+
 export function entradaContieneDatoId(entrada: DatoInventarioEntrada, datoId: string): boolean {
   if (!datoId) return false
   if (entrada.kind === 'individual') return entrada.evento.clienteId === datoId

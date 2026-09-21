@@ -1191,6 +1191,33 @@
   }
 }
 
+/* ── Auditoría de proceso (/app/auditoria) ── */
+
+.consola-auditoria {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.consola-auditoria-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.consola-auditoria-head-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.consola-auditoria-table td {
+  vertical-align: top;
+}
+
 /* ── Datos registrados (/app/datos-registrados) ── */
 
 .consola-inventario {
