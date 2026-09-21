@@ -19,8 +19,10 @@ describe('restaurarRevisionUi', () => {
   })
 
   it('confirma cola de aprobación para integrador', () => {
-    expect(mensajeConfirmRestaurar('integrador')).toMatch(/cola de aprobación/i)
-    expect(mensajeConfirmRestaurar('admin')).toMatch(/NUEVO bloque/i)
+    expect(mensajeConfirmRestaurar('integrador')).toMatch(/solicitud de restauración/i)
+    expect(mensajeConfirmRestaurar('integrador')).toMatch(/administrador/i)
+    expect(mensajeConfirmRestaurar('admin')).toMatch(/nueva transacción/i)
+    expect(mensajeConfirmRestaurar('admin')).toMatch(/no elimina el historial/i)
   })
 
   it('resuelve aviso pendiente o confirmado', () => {

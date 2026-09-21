@@ -87,7 +87,8 @@ export function TopBar({ onMenuClick }: TopBarProps) {
     if (pathname.startsWith('/app/historial-dato')) {
       return {
         title: 'Historial del registro',
-        subtitle: 'Mutaciones on-chain de una clave exacta (GetHistoryForKey)',
+        subtitle:
+          'Mutaciones on-chain de una clave exacta. Restaurar una revisión anterior crea una transacción nueva.',
       }
     }
     if (pathname.startsWith('/app/trazabilidad')) {

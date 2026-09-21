@@ -17,12 +17,13 @@ export function mensajeConfirmRestaurar(role: AppRole): string {
   if (role === 'integrador') {
     return (
       'Se enviará una solicitud de restauración al administrador del tenant. ' +
-      'La cadena no cambiará hasta que la apruebe en la cola de aprobación. ¿Continuar?'
+      'Esta acción no elimina el historial existente. Si se aprueba, se registrará ' +
+      'una nueva transacción con el contenido de esta revisión. ¿Continuar?'
     )
   }
   return (
-    'Se creará un NUEVO bloque con los datos de esta revisión histórica. ' +
-    'La cadena no se borra. ¿Deseas continuar?'
+    'Esta acción no elimina el historial existente. Se registrará una nueva transacción ' +
+    'que restaurará el contenido de esta revisión. ¿Continuar?'
   )
 }
 
