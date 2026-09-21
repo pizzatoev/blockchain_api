@@ -22,6 +22,14 @@ export interface ClienteApi {
   correlacionId?: string
   /** Evento de negocio representado por este registro. */
   evento?: string
+  /** Tipo de entidad de negocio declarado en el payload (`entidad.tipo`). */
+  entidadTipo?: string
+  /** Identificador de entidad de negocio declarado en el payload (`entidad.id`). */
+  entidadId?: string
+  /** Identificador de lote cuando el payload lo declara de forma inequívoca. */
+  loteId?: string
+  /** Correlaciones referenciadas en `payload.origenes[]`. */
+  origenesCorrelacionIds?: string[]
 }
 
 export interface RegistroHistorialClienteApi {

@@ -6,6 +6,8 @@ import { formatDemoDateTime } from '../lib/format'
 import { fetchHistorialDato } from '../services/apiDatos'
 import { historialConPayloads, type HistorialFilaVista } from '../lib/historialDato'
 import { buildAccionesFromHistorial } from '../lib/lineaTiempoAcciones'
+import { parseDatoDatos } from '../lib/datoApiAdapter'
+import { identidadTrazabilidad, rutaTrazabilidad } from '../lib/datoTimeline'
 
 function TxIdCell({ txId }: { txId: string }) {
   const [copiado, setCopiado] = useState(false)
@@ -43,6 +45,7 @@ export default function DatoHistorialPage() {
   const datoId = decodeURIComponent(datoIdParam ?? '').trim()
   const [rows, setRows] = useState<HistorialFilaVista[]>([])
   const [timeline, setTimeline] = useState(buildAccionesFromHistorial([]))
+  const [trazabilidadHref, setTrazabilidadHref] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -55,10 +58,14 @@ export default function DatoHistorialPage() {
       const { filas } = historialConPayloads(r.datos)
       setRows(filas)
       setTimeline(buildAccionesFromHistorial(filas))
+      const parsed = filas.map((fila) => parseDatoDatos(fila.record)).find((item) => item)
+      const identidad = parsed ? identidadTrazabilidad(parsed) : null
+      setTrazabilidadHref(identidad ? rutaTrazabilidad(identidad) : null)
     } catch (e) {
       setError(describeApiError(e))
       setRows([])
       setTimeline(buildAccionesFromHistorial([]))
+      setTrazabilidadHref(null)
     } finally {
       setLoading(false)
     }
@@ -83,10 +90,22 @@ export default function DatoHistorialPage() {
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex shrink-0 flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-lg font-semibold text-ink">Historial en cadena</h1>
+          <h1 className="text-lg font-semibold text-ink">Historial del registro</h1>
           <p className="mt-0.5 font-mono text-xs text-muted">{datoId}</p>
+          <p className="mt-1 max-w-xl text-xs text-muted">
+            Mutaciones de esta clave exacta en Fabric. La trazabilidad de proceso agrupa varios datoId
+            relacionados.
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {trazabilidadHref ? (
+            <Link
+              to={trazabilidadHref}
+              className="inline-flex items-center justify-center rounded-xl border border-line px-4 py-2.5 text-sm text-ink-secondary hover:text-ink"
+            >
+              Ver trazabilidad
+            </Link>
+          ) : null}
           <button
             type="button"
             className="consola-refresh-btn"

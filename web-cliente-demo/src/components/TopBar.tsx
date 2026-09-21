@@ -36,7 +36,11 @@ const SECTION_META: Record<string, { title: string; subtitle: string }> = {
   '/app/auditoria': {
     title: 'Auditoría',
     subtitle:
-      'Eventos y operaciones registradas del tenant. Para el historial on-chain de un dato, usa Consultar registro o Historial en cadena.',
+      'Eventos y operaciones registradas del tenant. Para el historial on-chain de un dato, usa Consultar registro o Historial del registro.',
+  },
+  '/app/trazabilidad': {
+    title: 'Trazabilidad',
+    subtitle: 'Línea temporal de eventos relacionados por correlación de proceso',
   },
   '/app/historial': {
     title: 'Historial local de sesión',
@@ -82,9 +86,12 @@ export function TopBar({ onMenuClick }: TopBarProps) {
   const meta = useMemo(() => {
     if (pathname.startsWith('/app/historial-dato')) {
       return {
-        title: 'Historial en cadena',
-        subtitle: 'Revisiones on-chain de un registro específico',
+        title: 'Historial del registro',
+        subtitle: 'Mutaciones on-chain de una clave exacta (GetHistoryForKey)',
       }
+    }
+    if (pathname.startsWith('/app/trazabilidad')) {
+      return SECTION_META['/app/trazabilidad']
     }
     return SECTION_META[pathname] ?? SECTION_META['/app']
   }, [pathname])

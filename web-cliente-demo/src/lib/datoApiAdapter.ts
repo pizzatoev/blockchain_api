@@ -1,4 +1,9 @@
 import type { ClienteApiCacheRow } from '../types/api'
+import {
+  extraerCorrelacionIdsOrigenes,
+  extraerEntidad,
+  extraerLoteIdPayload,
+} from './datoTimeline'
 
 /** Normaliza `datos` de `GET /datos/:datoId` a una fila reutilizable en UI. */
 export function parseDatoDatos(datos: unknown): ClienteApiCacheRow | null {
@@ -14,6 +19,9 @@ export function parseDatoDatos(datos: unknown): ClienteApiCacheRow | null {
       : null
   const sistemaOrigen = payload && typeof payload.sistemaOrigen === 'string' ? payload.sistemaOrigen : ''
   const proceso = payload && typeof payload.proceso === 'string' ? payload.proceso : ''
+  const entidad = extraerEntidad(payload)
+  const loteId = entidad.tipo === 'lote' && entidad.id ? entidad.id : extraerLoteIdPayload(payload)
+  const origenesCorrelacionIds = extraerCorrelacionIdsOrigenes(payload)
   const correlacionId =
     (payload && typeof payload.correlacionId === 'string' ? payload.correlacionId : '') ||
     (lote && typeof lote.codigoTrazabilidad === 'string' ? lote.codigoTrazabilidad : '')
@@ -60,5 +68,9 @@ export function parseDatoDatos(datos: unknown): ClienteApiCacheRow | null {
     proceso,
     correlacionId,
     evento,
+    entidadTipo: entidad.tipo || undefined,
+    entidadId: entidad.id || undefined,
+    loteId: loteId || undefined,
+    origenesCorrelacionIds: origenesCorrelacionIds.length > 0 ? origenesCorrelacionIds : undefined,
   }
 }

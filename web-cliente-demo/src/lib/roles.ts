@@ -21,6 +21,7 @@ export type AppRoutePath =
   | '/app/consultas'
   | '/app/solicitudes'
   | '/app/auditoria'
+  | '/app/trazabilidad'
   | '/app/historial-dato'
   | '/app/historial'
   | '/app/credenciales'

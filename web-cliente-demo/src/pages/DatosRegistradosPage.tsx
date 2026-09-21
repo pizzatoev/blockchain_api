@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { IconHistory, IconRefresh } from '@tabler/icons-react'
+import { IconGitBranch, IconHistory, IconRefresh } from '@tabler/icons-react'
 import { useAppStore } from '../context/AppStoreContext'
 import { clienteLedgerEstadoResumen } from '../lib/clienteLedgerEstado'
 import { filtrarDatos, opcionesFiltroDato, type FiltrosDato } from '../lib/datoFiltros'
+import { identidadTrazabilidad, rutaTrazabilidad } from '../lib/datoTimeline'
 import { formatShortDate } from '../lib/format'
 import type { ClienteApi } from '../types/api'
 
@@ -120,7 +121,8 @@ export default function DatosRegistradosPage() {
   return (
     <div className="consola-inventario">
       <p className="consola-inventario-lead">
-        Consulta los registros disponibles y accede al historial en cadena de cada dato.
+        Consulta los registros disponibles. El historial del registro muestra las mutaciones de una
+        clave; la trazabilidad agrupa eventos relacionados por correlación.
       </p>
 
       {datosLedgerAccessDenied ? (
@@ -267,6 +269,7 @@ export default function DatosRegistradosPage() {
                   <tbody>
                     {filasPagina.map((r) => {
                       const estado = etiquetaEstado(r)
+                      const trazabilidad = identidadTrazabilidad(r)
                       return (
                         <tr
                           key={r.clienteId}
@@ -293,13 +296,24 @@ export default function DatosRegistradosPage() {
                             {r.fechaAlta ? formatShortDate(r.fechaAlta) : '—'}
                           </td>
                           <td>
-                            <Link
-                              to={`/app/historial-dato/${encodeURIComponent(r.clienteId)}`}
-                              className="consola-btn consola-btn--primary consola-btn--sm consola-inventario-historial-btn"
-                            >
-                              <IconHistory size={14} stroke={1.75} aria-hidden />
-                              Ver historial
-                            </Link>
+                            <div className="consola-inventario-acciones">
+                              {trazabilidad ? (
+                                <Link
+                                  to={rutaTrazabilidad(trazabilidad)}
+                                  className="consola-btn consola-btn--secondary consola-btn--sm consola-inventario-historial-btn"
+                                >
+                                  <IconGitBranch size={14} stroke={1.75} aria-hidden />
+                                  Ver trazabilidad
+                                </Link>
+                              ) : null}
+                              <Link
+                                to={`/app/historial-dato/${encodeURIComponent(r.clienteId)}`}
+                                className="consola-btn consola-btn--primary consola-btn--sm consola-inventario-historial-btn"
+                              >
+                                <IconHistory size={14} stroke={1.75} aria-hidden />
+                                Historial del registro
+                              </Link>
+                            </div>
                           </td>
                         </tr>
                       )
@@ -311,6 +325,7 @@ export default function DatosRegistradosPage() {
               <ul className="consola-inventario-cards consola-inventario-table-mobile">
                 {filasPagina.map((r) => {
                   const estado = etiquetaEstado(r)
+                  const trazabilidad = identidadTrazabilidad(r)
                   return (
                     <li
                       key={r.clienteId}
@@ -340,13 +355,24 @@ export default function DatosRegistradosPage() {
                           <dd>{r.fechaAlta ? formatShortDate(r.fechaAlta) : '—'}</dd>
                         </div>
                       </dl>
-                      <Link
-                        to={`/app/historial-dato/${encodeURIComponent(r.clienteId)}`}
-                        className="consola-btn consola-btn--primary consola-btn--sm consola-inventario-historial-btn"
-                      >
-                        <IconHistory size={14} stroke={1.75} aria-hidden />
-                        Ver historial
-                      </Link>
+                      <div className="consola-inventario-acciones">
+                        {trazabilidad ? (
+                          <Link
+                            to={rutaTrazabilidad(trazabilidad)}
+                            className="consola-btn consola-btn--secondary consola-btn--sm consola-inventario-historial-btn"
+                          >
+                            <IconGitBranch size={14} stroke={1.75} aria-hidden />
+                            Ver trazabilidad
+                          </Link>
+                        ) : null}
+                        <Link
+                          to={`/app/historial-dato/${encodeURIComponent(r.clienteId)}`}
+                          className="consola-btn consola-btn--primary consola-btn--sm consola-inventario-historial-btn"
+                        >
+                          <IconHistory size={14} stroke={1.75} aria-hidden />
+                          Historial del registro
+                        </Link>
+                      </div>
                     </li>
                   )
                 })}

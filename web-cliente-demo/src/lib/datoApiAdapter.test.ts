@@ -12,6 +12,7 @@ describe('parseDatoDatos', () => {
         proceso: 'trazabilidad_lote_agricola',
         correlacionId: 'agrofusion:lote:32',
         evento: 'lote_creado',
+        entidad: { tipo: 'lote', id: 32 },
         lote: { nombre: 'Lote feria' },
       },
     })
@@ -25,6 +26,9 @@ describe('parseDatoDatos', () => {
       proceso: 'trazabilidad_lote_agricola',
       correlacionId: 'agrofusion:lote:32',
       evento: 'lote_creado',
+      entidadTipo: 'lote',
+      entidadId: '32',
+      loteId: '32',
     })
   })
 

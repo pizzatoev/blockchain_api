@@ -7,6 +7,7 @@ import { TablerDevLayout } from './layouts/TablerDevLayout'
 import { TablerPublicLayout } from './layouts/TablerPublicLayout'
 import DatoHistorialPage from './pages/DatoHistorialPage'
 import DatosRegistradosPage from './pages/DatosRegistradosPage'
+import TrazabilidadPage from './pages/TrazabilidadPage'
 import CredencialesPage from './pages/CredencialesPage'
 import ConsultasPage from './pages/ConsultasPage'
 import HistorialPage from './pages/HistorialPage'
@@ -101,7 +102,7 @@ export default function App() {
         <Route path="historial-dato/:datoId" element={<DatoHistorialPage />} />
         <Route path="historial" element={<HistorialPage />} />
         <Route path="auditoria" element={<AuditarPage />} />
-        <Route path="trazabilidad" element={<Navigate to="/app/consultas" replace />} />
+        <Route path="trazabilidad" element={<TrazabilidadPage />} />
         <Route path="credenciales" element={<CredencialesPage />} />
         <Route path="clientes-registrados" element={<Navigate to="/app/datos-registrados" replace />} />
         <Route path="historial-cliente/:clienteId" element={<RedirectHistorialLegacy />} />
