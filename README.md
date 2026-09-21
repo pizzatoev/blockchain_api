@@ -73,7 +73,7 @@ cd web-cliente-demo && npm install && npm run dev                               
 
 Usuarios de demo de la consola (ver `web-portal-api/config/usuarios-admin.yaml`):
 
-- Agricultura: `iolga`/`olga-agri-2026` (admin), `tomas`/`tomas-agri-2026` (integrador), `rosa`/`rosa-agri-2026` (lectura)
+- Agricultura: `olga`/`olga-agri-2026` (admin), `tomas`/`tomas-agri-2026` (integrador), `rosa`/`rosa-agri-2026` (lectura)
 - Salud: `sara`/`sara-salud-2026` (admin), `hugo`/`hugo-salud-2026` (integrador), `elsa`/`elsa-salud-2026` (lectura)
 
 ## Verificación rápida (sin UI)
