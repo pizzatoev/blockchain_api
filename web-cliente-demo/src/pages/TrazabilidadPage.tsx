@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Link, useSearchParams } from 'react-router-dom'
 import { IconHistory, IconRefresh } from '@tabler/icons-react'
 import { describeApiError } from '../lib/apiErrorMessage'
-import { formatDemoDateTime } from '../lib/format'
+import { formatFechaTimeline } from '../lib/format'
 import {
   construirTimeline,
   estadoEvento,
@@ -43,7 +43,7 @@ function TimelineItem({ evento }: { evento: DatoTimelineEvento }) {
         <header className="consola-timeline-card-head">
           <p className="consola-timeline-event">{etiquetaEvento(evento.evento)}</p>
           <time className="consola-timeline-date" dateTime={evento.fechaIso || undefined}>
-            {evento.fechaIso ? formatDemoDateTime(evento.fechaIso) : 'Fecha no disponible'}
+            {evento.fechaIso ? formatFechaTimeline(evento.fechaIso) : 'Fecha no disponible'}
           </time>
         </header>
         <p className="consola-timeline-lead">{resumenEvento(evento)}</p>

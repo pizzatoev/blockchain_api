@@ -1,3 +1,4 @@
+import { esFechaSinHora } from './format'
 import { extraerPayloadDato } from './datoPayload'
 
 const LOTE_CORRELACION = /^agrofusion:lote:(\d+)$/i
@@ -21,8 +22,15 @@ export type DatoTimelineEvento = {
   entidadTipo: string
   entidadId: string
   loteId: string
+  /** Fecha de negocio para mostrar. Puede ser `YYYY-MM-DD` sin hora. */
   fechaIso: string
   fechaFuente: FuenteFechaTimeline
+  /**
+   * Timestamp técnico para ordenar. Si `fechaIso` no tiene hora, se usa
+   * `fechaCreacion`/`fechaActualizacion` del registro `GET /datos`.
+   */
+  fechaOrdenIso: string
+  fechaSinHora: boolean
   hash: string
   txId: string
   payload: Record<string, unknown> | null
@@ -101,17 +109,28 @@ export function identidadTrazabilidad(input: IdentidadTrazabilidadInput): string
 }
 
 function fechaDeCampo(value: unknown): string {
-  if (typeof value !== 'string') return ''
-  const trimmed = value.trim()
+  const trimmed = texto(value)
   if (!trimmed) return ''
-  const parsed = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T12:00:00` : trimmed)
-  return Number.isNaN(parsed) ? '' : trimmed
+  if (esFechaSinHora(trimmed)) return trimmed
+  return Number.isNaN(Date.parse(trimmed)) ? '' : trimmed
+}
+
+/** Timestamp con hora real; una `YYYY-MM-DD` no cuenta. */
+export function timestampConHora(value: unknown): string {
+  const trimmed = texto(value)
+  if (!trimmed || esFechaSinHora(trimmed)) return ''
+  return Number.isNaN(Date.parse(trimmed)) ? '' : trimmed
 }
 
 export function fechaTimeline(
   row: Record<string, unknown>,
   payload: Record<string, unknown> | null,
-): { fechaIso: string; fechaFuente: FuenteFechaTimeline } {
+): {
+  fechaIso: string
+  fechaFuente: FuenteFechaTimeline
+  fechaOrdenIso: string
+  fechaSinHora: boolean
+} {
   const lote = asRecord(payload?.lote)
   const certificacion = asRecord(payload?.certificacion)
   const candidatos: Array<{ fechaIso: string; fechaFuente: FuenteFechaTimeline }> = [
@@ -121,7 +140,18 @@ export function fechaTimeline(
     { fechaIso: fechaDeCampo(row.fechaActualizacion), fechaFuente: 'fechaActualizacion' },
     { fechaIso: fechaDeCampo(row.fechaCreacion), fechaFuente: 'fechaCreacion' },
   ]
-  return candidatos.find((item) => item.fechaIso) ?? { fechaIso: '', fechaFuente: '' }
+  const presentacion = candidatos.find((item) => item.fechaIso) ?? { fechaIso: '', fechaFuente: '' as FuenteFechaTimeline }
+  const fechaOrdenIso =
+    timestampConHora(presentacion.fechaIso) ||
+    timestampConHora(row.fechaCreacion) ||
+    timestampConHora(row.fechaActualizacion)
+
+  return {
+    fechaIso: presentacion.fechaIso,
+    fechaFuente: presentacion.fechaFuente,
+    fechaOrdenIso,
+    fechaSinHora: esFechaSinHora(presentacion.fechaIso),
+  }
 }
 
 export function parseDatoTimelineEvento(row: unknown): DatoTimelineEvento | null {
@@ -147,6 +177,8 @@ export function parseDatoTimelineEvento(row: unknown): DatoTimelineEvento | null
     loteId,
     fechaIso: fecha.fechaIso,
     fechaFuente: fecha.fechaFuente,
+    fechaOrdenIso: fecha.fechaOrdenIso,
+    fechaSinHora: fecha.fechaSinHora,
     hash: texto(payload?.hashRegistro),
     txId: texto(o?.txId) || texto(payload?.txId),
     payload,
@@ -166,9 +198,10 @@ export function eventoPerteneceACorrelacion(evento: DatoTimelineEvento, correlac
   return false
 }
 
-function tiempoOrden(fechaIso: string): number {
-  if (!fechaIso) return Number.POSITIVE_INFINITY
-  const parsed = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(fechaIso) ? `${fechaIso}T12:00:00` : fechaIso)
+function tiempoOrden(fechaOrdenIso: string): number {
+  const stamp = timestampConHora(fechaOrdenIso)
+  if (!stamp) return Number.POSITIVE_INFINITY
+  const parsed = Date.parse(stamp)
   return Number.isNaN(parsed) ? Number.POSITIVE_INFINITY : parsed
 }
 
@@ -178,7 +211,7 @@ export function construirTimeline(rows: unknown[], correlacionId: string): DatoT
     .filter((evento): evento is DatoTimelineEvento => evento !== null)
     .filter((evento) => eventoPerteneceACorrelacion(evento, correlacionId))
     .sort((a, b) => {
-      const byFecha = tiempoOrden(a.fechaIso) - tiempoOrden(b.fechaIso)
+      const byFecha = tiempoOrden(a.fechaOrdenIso) - tiempoOrden(b.fechaOrdenIso)
       if (byFecha !== 0) return byFecha
       return a.datoId.localeCompare(b.datoId)
     })

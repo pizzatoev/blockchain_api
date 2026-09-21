@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { filtrarDatos } from './datoFiltros'
 import type { ClienteApi } from '../types/api'
+import { esFechaSinHora, formatFechaTimeline } from './format'
 import {
   construirTimeline,
   eventoPerteneceACorrelacion,
@@ -189,6 +190,80 @@ describe('timeline por correlación', () => {
       'AF-EVT-LOTE-32-CREADO-OLD',
       'AF-EVT-LOTE-32-CREADO',
     ])
+  })
+
+  it('ordena cosecha con fecha de negocio sin hora después del lote creado', () => {
+    const loteConHora = fila({
+      datoId: 'AF-EVT-LOTE-33-CREADO',
+      fechaCreacion: '2026-09-20T22:43:00-04:00',
+      payload: {
+        correlacionId: 'agrofusion:lote:33',
+        evento: 'lote_creado',
+        fechaEvento: '2026-09-20T22:43:00',
+        entidad: { tipo: 'lote', id: 33 },
+      },
+    })
+    const cosechaSoloFecha = fila({
+      datoId: 'AF-EVT-COSECHA-81-REGISTRADA',
+      fechaCreacion: '2026-09-20T23:05:00-04:00',
+      fechaActualizacion: '2026-09-20T23:05:00-04:00',
+      payload: {
+        correlacionId: 'agrofusion:lote:33',
+        evento: 'cosecha_registrada',
+        fechaEvento: '2026-09-20',
+        entidad: { tipo: 'produccion', id: 81 },
+        lote: { id: 33 },
+      },
+    })
+
+    const timeline = construirTimeline([cosechaSoloFecha, loteConHora], 'agrofusion:lote:33')
+    expect(timeline.map((item) => item.evento)).toEqual(['lote_creado', 'cosecha_registrada'])
+    expect(timeline[1]?.fechaIso).toBe('2026-09-20')
+    expect(timeline[1]?.fechaSinHora).toBe(true)
+    expect(timeline[1]?.fechaOrdenIso).toBe('2026-09-20T23:05:00-04:00')
+  })
+
+  it('sigue ordenando por fechaEvento cuando ambos tienen hora real', () => {
+    const primero = fila({
+      datoId: 'AF-EVT-A',
+      fechaCreacion: '2026-09-20T23:50:00-04:00',
+      payload: {
+        correlacionId: 'agrofusion:lote:33',
+        evento: 'lote_creado',
+        fechaEvento: '2026-09-20T22:43:00-04:00',
+        entidad: { tipo: 'lote', id: 33 },
+      },
+    })
+    const segundo = fila({
+      datoId: 'AF-EVT-B',
+      fechaCreacion: '2026-09-20T22:00:00-04:00',
+      payload: {
+        correlacionId: 'agrofusion:lote:33',
+        evento: 'lote_actualizado',
+        fechaEvento: '2026-09-20T22:50:00-04:00',
+        entidad: { tipo: 'lote', id: 33 },
+      },
+    })
+
+    const timeline = construirTimeline([segundo, primero], 'agrofusion:lote:33')
+    expect(timeline.map((item) => item.datoId)).toEqual(['AF-EVT-A', 'AF-EVT-B'])
+  })
+
+  it('detecta explícitamente YYYY-MM-DD como fecha sin hora', () => {
+    expect(esFechaSinHora('2026-09-20')).toBe(true)
+    expect(esFechaSinHora(' 2026-09-20 ')).toBe(true)
+    expect(esFechaSinHora('2026-09-20T22:43:00')).toBe(false)
+    expect(esFechaSinHora('2026-09-20T22:43:00-04:00')).toBe(false)
+    expect(esFechaSinHora('2026-09-20 22:43:00')).toBe(false)
+  })
+
+  it('no formatea una hora artificial para una fecha de negocio sin hora', () => {
+    const visible = formatFechaTimeline('2026-09-20')
+    expect(visible).toMatch(/hora no especificada/i)
+    expect(visible).not.toMatch(/12:00/)
+    expect(visible).not.toMatch(/00:00/)
+    expect(visible).not.toMatch(/\d{1,2}:\d{2}/)
+    expect(formatFechaTimeline('2026-09-20T22:43:00-04:00')).toMatch(/\d{1,2}:\d{2}/)
   })
 
   it('construye la ruta con encoding y detecta identidad estable de lote', () => {
